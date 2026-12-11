@@ -22,7 +22,7 @@ import { AnimationName } from '../../media/media.types';
 import { findPack } from '../../quiz/pack-registry';
 import { ChallengeRef, findChallenge, isChallengeAvailable } from '../../quiz/challenges';
 import { Answer, QuestionPack } from '../../quiz/question.types';
-import { kindOf } from '../../quiz/game-kinds';
+import { retryHintFor } from '../../quiz/game-kinds';
 import { PackOptionsService } from '../../quiz/pack-options.service';
 import {
   buildMapLayout,
@@ -37,6 +37,7 @@ import { PrizeBackdrop } from '../../components/prize-backdrop/prize-backdrop';
 import { GameSetup } from '../../components/game-setup/game-setup';
 import { QuestionPrompt } from '../../components/question-prompt/question-prompt';
 import { ChoiceAnswers } from '../../components/choice-answers/choice-answers';
+import { ClockAnswerInput } from '../../components/clock-answer/clock-answer';
 
 /**
  * How long the result stays on screen before moving on. A wrong answer lingers
@@ -54,6 +55,7 @@ const REVEAL_MS = { correct: 1500, wrong: 3200 };
     GameSetup,
     QuestionPrompt,
     ChoiceAnswers,
+    ClockAnswerInput,
   ],
   templateUrl: './play.page.html',
   styleUrl: './play.page.scss',
@@ -79,7 +81,7 @@ export class PlayPage {
   /** What to say after a wrong answer, which depends on how it is answered. */
   readonly retryHint = computed(() => {
     const question = this.snapshot()?.question;
-    return question ? kindOf(question).retryHint : '';
+    return question ? retryHintFor(question) : '';
   });
 
   private readonly routeSignals = this.router.signals[Views.Play];

@@ -238,7 +238,15 @@
           @case ('choice') {
             <app-choice-answers
               [question]="snap.question"
-              [answer]="snap.answer"
+              [answer]="snap.answer?.kind === 'choice' ? snap.answer : null"
+              [revealed]="snap.phase !== 'asking'"
+              (answered)="answer($event)"
+            />
+          }
+          @case ('clock') {
+            <app-clock-answer
+              [question]="snap.question"
+              [answer]="snap.answer?.kind === 'clock' ? snap.answer : null"
               [revealed]="snap.phase !== 'asking'"
               (answered)="answer($event)"
             />

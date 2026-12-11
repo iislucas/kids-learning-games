@@ -1,7 +1,15 @@
 import {
+  VALID_MINUTE_STEPS,
+  formatDigital,
+  isValidClockTime,
+  sameClockTime,
+} from './clock-time';
+import {
   Answer,
   ChoiceAnswer,
   ChoiceQuestion,
+  ClockAnswer,
+  ClockQuestion,
   Question,
   QuestionKind,
 } from './question.types';
@@ -11,14 +19,18 @@ import {
  * questions apart, and what makes one broken.
  *
  * The round (`QuizSession`) and the pack specs only ever go through this, so a
- * new kind of game — typing a number, putting pictures in order — plugs in by
- * adding an entry to `GAME_KINDS` and a component that takes the answer, with
- * no change to how rounds, stars, retries or challenges work.
+ * new kind of game — setting a clock, typing a number, putting pictures in
+ * order — plugs in by adding an entry to `GAME_KINDS` and a component that
+ * takes the answer, with no change to how rounds, stars, retries or challenges
+ * work.
  *
  * Plain objects, Angular-free, so the rules are tested directly.
  */
 export interface GameKind<Q extends Question = Question, A extends Answer = Answer> {
   isCorrect(question: Q, answer: A): boolean;
+
+  /** A right answer for this question, so specs can play through any kind. */
+  correctAnswer(question: Q): A;
 
   /**
    * Identity for "never the same question twice running". It has to include
@@ -36,6 +48,8 @@ export interface GameKind<Q extends Question = Question, A extends Answer = Answ
 
 export const choiceKind: GameKind<ChoiceQuestion, ChoiceAnswer> = {
   isCorrect: (question, answer) => answer.index === question.correctIndex,
+
+  correctAnswer: (question) => ({ kind: 'choice', index: question.correctIndex }),
 
   key: (question) =>
     `${question.instruction ?? ''}|${question.prompt}|${
@@ -55,27 +69,119 @@ export const choiceKind: GameKind<ChoiceQuestion, ChoiceAnswer> = {
     if (question.choices.some((choice) => choice.trim().length === 0)) {
       problems.push('an empty choice');
     }
+    if (question.clock && !isValidClockTime(question.clock)) {
+      problems.push(
+        `invalid prompt clock time: ${question.clock.hours}:${question.clock.minutes}`,
+      );
+    }
     return problems;
   },
 
   retryHint: 'The green one is right — try it!',
 };
 
-export const GAME_KINDS: { [K in QuestionKind]: GameKind } = {
-  choice: choiceKind,
+export const clockKind: GameKind<ClockQuestion, ClockAnswer> = {
+  isCorrect: (question, answer) =>
+    isValidClockTime({ hours: answer.hours, minutes: answer.minutes }) &&
+    sameClockTime(question.target, { hours: answer.hours, minutes: answer.minutes }),
+
+  correctAnswer: (question) => ({
+    kind: 'clock',
+    hours: question.target.hours,
+    minutes: question.target.minutes,
+  }),
+
+  key: (question) =>
+    `clock|${question.instruction ?? ''}|${question.prompt}|${formatDigital(
+      question.target,
+    )}`,
+
+  problems(question) {
+    const problems: string[] = [];
+    if (!isValidClockTime(question.target)) {
+      problems.push(
+        `invalid target time: ${question.target.hours}:${question.target.minutes}`,
+      );
+    }
+    if (!isValidClockTime(question.start)) {
+      problems.push(
+        `invalid start time: ${question.start.hours}:${question.start.minutes}`,
+      );
+    }
+    if (!VALID_MINUTE_STEPS.includes(question.minuteStep)) {
+      problems.push(`unsupported minuteStep: ${question.minuteStep}`);
+    } else {
+      if (question.target.minutes % question.minuteStep !== 0) {
+        problems.push(
+          `target minutes (${question.target.minutes}) not reachable with step ${question.minuteStep}`,
+        );
+      }
+      if (question.start.minutes % question.minuteStep !== 0) {
+        problems.push(
+          `start minutes (${question.start.minutes}) not aligned to step ${question.minuteStep}`,
+        );
+      }
+    }
+    if (
+      isValidClockTime(question.target) &&
+      isValidClockTime(question.start) &&
+      sameClockTime(question.target, question.start)
+    ) {
+      problems.push('clock starts already set to the target time');
+    }
+    return problems;
+  },
+
+  retryHint: 'Move the hands to match the green ones!',
 };
 
-export function kindOf(question: Question): GameKind {
-  return GAME_KINDS[question.kind];
+type GameKindMap = {
+  [K in QuestionKind]: GameKind<
+    Extract<Question, { kind: K }>,
+    Extract<Answer, { kind: K }>
+  >;
+};
+
+export const GAME_KINDS: GameKindMap = {
+  choice: choiceKind,
+  clock: clockKind,
+};
+
+export function retryHintFor(question: Question): string {
+  switch (question.kind) {
+    case 'choice':
+      return choiceKind.retryHint;
+    case 'clock':
+      return clockKind.retryHint;
+  }
 }
 
 /** An answer of the wrong kind for the question is simply not right. */
 export function isCorrect(question: Question, answer: Answer): boolean {
-  return answer.kind === question.kind && kindOf(question).isCorrect(question, answer);
+  switch (question.kind) {
+    case 'choice':
+      return answer.kind === 'choice' && choiceKind.isCorrect(question, answer);
+    case 'clock':
+      return answer.kind === 'clock' && clockKind.isCorrect(question, answer);
+  }
+}
+
+export function correctAnswer(question: Question): Answer {
+  switch (question.kind) {
+    case 'choice':
+      return choiceKind.correctAnswer(question);
+    case 'clock':
+      return clockKind.correctAnswer(question);
+  }
 }
 
 export function questionKey(question: Question): string {
-  return kindOf(question).key(question);
+  switch (question.kind) {
+    case 'choice':
+      return choiceKind.key(question);
+    case 'clock':
+      return clockKind.key(question);
+  }
 }
 
 /**
@@ -83,7 +189,10 @@ export function questionKey(question: Question): string {
  * kind shares.
  */
 export function questionProblems(question: Question): string[] {
-  const problems = kindOf(question).problems(question);
+  const problems =
+    question.kind === 'choice'
+      ? choiceKind.problems(question)
+      : clockKind.problems(question);
   if (question.prompt.length === 0) problems.unshift('an empty prompt');
   return problems;
 }

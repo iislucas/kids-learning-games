@@ -1,18 +1,21 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { MediaService } from '../../media/media.service';
 import { QuestionBase } from '../../quiz/question.types';
+import { ClockFace } from '../clock-face/clock-face';
 
 /**
- * What a question shows, for any kind of question: things to count, a drawn
- * picture, or the prompt text — in that order of preference.
+ * What a question shows, for any kind of question: things to count, a clock
+ * face, a drawn picture, or the prompt text — in that order of preference.
  *
  * Shared by every kind, because what is being asked is independent of how it
- * is answered. With `numbered`, the things to count get their numbers under
- * them, which is how a wrong count is taught.
+ * is answered. With `numbered`, the teaching view appears after a wrong answer:
+ * things to count get their numbers under them, and a clock face lights up its
+ * five-minute helper badges around the rim.
  */
 @Component({
   selector: 'app-question-prompt',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [ClockFace],
   template: `
     @if (countItems().length > 0) {
       <!-- Rows of five, the way counting is taught with a ten frame. -->
@@ -31,6 +34,13 @@ import { QuestionBase } from '../../quiz/question.types';
           </li>
         }
       </ul>
+    } @else if (question().clock; as clockTime) {
+      <app-clock-face
+        class="clock"
+        [time]="clockTime"
+        [showMinutes]="numbered()"
+        [ariaLabel]="question().instruction ?? 'Clock face showing a time'"
+      />
     } @else if (!numbered()) {
       @if (picture(); as src) {
         <img
@@ -55,9 +65,15 @@ import { QuestionBase } from '../../quiz/question.types';
       margin: 4px auto 0;
     }
 
+    .clock {
+      display: block;
+      width: min(172px, 44vw);
+      margin: 6px auto 0;
+    }
+
     .prompt {
       margin: 2px 0 0;
-      font-size: clamp(1.6rem, 8vw, 2.4rem);
+      font-size: clamp(1.45rem, 7vw, 2.25rem);
       font-weight: 800;
       line-height: 1.15;
       word-break: break-word;
@@ -99,8 +115,9 @@ export class QuestionPrompt {
 
   readonly question = input.required<QuestionBase>();
   /**
-   * The counting-along view after a wrong answer: only the things to count,
-   * each with its number. Shows nothing for a question with nothing to count.
+   * The teaching view after a wrong answer: numbers each thing to count, or
+   * lights up the five-minute helper ring on a clock face. Shows nothing for
+   * plain text/picture prompts.
    */
   readonly numbered = input(false);
 

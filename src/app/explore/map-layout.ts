@@ -162,21 +162,35 @@ const REGION_PLANS: RegionPlan[] = [
     perRow: 2,
   },
   {
-    // Along the bottom, below both columns: counting is for the youngest
-    // players, and one row of four spots fits a wide, shallow strip. A beach,
-    // so it looks like nowhere else on the map.
+    // Bottom-left: counting for younger players, one wide strip of four spots.
     id: 'counting',
     packId: 'counting',
     prefix: 'counting.',
     name: 'Counting Beach',
     emoji: '🐚',
     colour: '#f29a2e',
-    cx: 870,
+    cx: 450,
     cy: 1590,
-    rx: 420,
+    rx: 380,
     ry: 170,
     terrain: 'beach',
     perRow: 4,
+  },
+  {
+    // Bottom-right: Clockwork Garden, sunlit terracotta paving with growing
+    // clock towers for every time challenge.
+    id: 'clockwork',
+    packId: 'clock',
+    prefix: 'clock.',
+    name: 'Clockwork Garden',
+    emoji: '🕰️',
+    colour: '#d95f43',
+    cx: 1270,
+    cy: 1590,
+    rx: 380,
+    ry: 185,
+    terrain: 'clockwork',
+    perRow: 3,
   },
 ];
 

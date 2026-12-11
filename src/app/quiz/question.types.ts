@@ -1,8 +1,10 @@
 import { Rng } from '../core/rng';
+import { ClockTime, MinuteStep } from './clock-time';
 
 /**
  * What every question shows, whatever kind of answer it wants: the words, the
- * picture or the things to count, and what to say after a wrong answer.
+ * picture, the things to count or a clock face, and what to say after a wrong
+ * answer.
  */
 export interface QuestionBase {
   /** Main text, e.g. "7 + 5" or "Which animal lives in the sea?". */
@@ -24,11 +26,16 @@ export interface QuestionBase {
    * of `emoji`. The counting round asks "how many?" with the things themselves.
    */
   count?: { emoji: string; amount: number };
+  /**
+   * An analog clock face to read, shown in place of the prompt text. On a
+   * wrong answer the five-minute helper numbers light up around the rim.
+   */
+  clock?: ClockTime;
   /** Shown after a wrong answer to teach rather than just mark. */
   explanation?: string;
 }
 
-/** Pick the right one of a few buttons. The only kind so far. */
+/** Pick the right one of a few buttons. */
 export interface ChoiceQuestion extends QuestionBase {
   kind: 'choice';
   choices: string[];
@@ -40,6 +47,23 @@ export interface ChoiceAnswer {
   index: number;
 }
 
+/** Move the hands on an analog clock face to match the requested time. */
+export interface ClockQuestion extends QuestionBase {
+  kind: 'clock';
+  /** The 12-hour time the player must set the hands to. */
+  target: ClockTime;
+  /** Where the hands start, always different from `target`. */
+  start: ClockTime;
+  /** Minute granularity the interactive dial snaps to (1, 5, 15 or 30). */
+  minuteStep: MinuteStep;
+}
+
+export interface ClockAnswer {
+  kind: 'clock';
+  hours: number;
+  minutes: number;
+}
+
 /**
  * Every kind of question a game can ask, told apart by `kind`.
  *
@@ -48,10 +72,10 @@ export interface ChoiceAnswer {
  * component that takes the answer. The round, the stars, the retry after a
  * wrong answer and the map all work on any kind without knowing which.
  */
-export type Question = ChoiceQuestion;
+export type Question = ChoiceQuestion | ClockQuestion;
 
 /** What the player gave in reply, one member per kind of question. */
-export type Answer = ChoiceAnswer;
+export type Answer = ChoiceAnswer | ClockAnswer;
 
 export type QuestionKind = Question['kind'];
 

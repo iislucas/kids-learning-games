@@ -161,6 +161,25 @@ const TERRAIN_TABLE = {
     landmark: 'sandcastle',
     extras: ['parasol', 'lighthouse'],
   },
+
+  clockwork: {
+    description: 'warm sunlit cream and soft terracotta garden flagstones with tiny mossy seams and subtle golden sun motifs',
+    tile: {
+      top: '#f5dec9',
+      bottom: '#e6c2a5',
+      count: 24,
+      marks: (x, y, size, seed) =>
+        seed > 0.72
+          ? `<circle cx="${x}" cy="${y}" r="${size * 0.36}" fill="none" stroke="#d49c54" stroke-width="${size * 0.12}" opacity="0.65"/>`
+          : `<rect x="${x}" y="${y}" width="${size * 1.5}" height="${size * 1.1}" rx="${size * 0.3}" ` +
+            `fill="${seed > 0.36 ? '#f9eadb' : '#dfae8c'}" opacity="0.6" ` +
+            `transform="rotate(${Math.round(seed * 20 - 10)} ${x} ${y})"/>`,
+    },
+    scenery: ['topiary', 'topiary', 'sundial'],
+    sceneryCount: 18,
+    landmark: 'clocktower',
+    extras: ['hourglass', 'cuckoo'],
+  },
 } satisfies Record<string, TerrainDef>;
 
 export type TerrainId = keyof typeof TERRAIN_TABLE;

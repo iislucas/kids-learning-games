@@ -1,9 +1,18 @@
 import { Rng } from '../core/rng';
 import { QUESTION_PACKS, findPack } from './pack-registry';
 import { QuizSession } from './quiz-session';
-import { choiceKind, isCorrect, questionKey, questionProblems } from './game-kinds';
+import {
+  choiceKind,
+  clockKind,
+  correctAnswer,
+  isCorrect,
+  questionKey,
+  questionProblems,
+} from './game-kinds';
 import {
   ChoiceAnswer,
+  ChoiceQuestion,
+  ClockQuestion,
   PackSelection,
   Question,
   QuestionPack,
@@ -341,7 +350,7 @@ describe('QuizSession question variety', () => {
           let previous = questionKey(session.snapshot().question);
 
           while (!session.isFinished) {
-            session.answer(pick(session.snapshot().question.correctIndex));
+            session.answer(correctAnswer(session.snapshot().question));
             session.advance();
             if (session.isFinished) break;
 
@@ -360,7 +369,7 @@ describe('QuizSession question variety', () => {
   it('keeps showing the same question during a retry', () => {
     // The no-repeat rule must not fight the retry rule.
     const session = new QuizSession(findPack('maths')!, 1, 10, 5);
-    const asked = session.snapshot().question;
+    const asked = session.snapshot().question as ChoiceQuestion;
     const wrong = (asked.correctIndex + 1) % asked.choices.length;
 
     session.answer(pick(wrong));
@@ -370,21 +379,42 @@ describe('QuizSession question variety', () => {
 });
 
 describe('game kinds', () => {
-  const question: Question = {
+  const question: ChoiceQuestion = {
     kind: 'choice',
     prompt: '2 + 2',
     choices: ['3', '4', '5'],
     correctIndex: 1,
   };
 
+  const clockQuestion: ClockQuestion = {
+    kind: 'clock',
+    instruction: 'Set the clock to',
+    prompt: 'half past 3',
+    target: { hours: 3, minutes: 30 },
+    start: { hours: 12, minutes: 0 },
+    minuteStep: 15,
+  };
+
   it('marks a choice by the button picked', () => {
     expect(isCorrect(question, pick(1))).toBe(true);
     expect(isCorrect(question, pick(0))).toBe(false);
+    expect(isCorrect(question, { kind: 'clock', hours: 3, minutes: 30 })).toBe(false);
+  });
+
+  it('marks a clock answer by matching hours and minutes', () => {
+    expect(isCorrect(clockQuestion, { kind: 'clock', hours: 3, minutes: 30 })).toBe(true);
+    expect(isCorrect(clockQuestion, { kind: 'clock', hours: 3, minutes: 15 })).toBe(false);
+    expect(isCorrect(clockQuestion, pick(0))).toBe(false);
   });
 
   it('includes the right answer in the key, so a fixed prompt still varies', () => {
-    const other: Question = { ...question, choices: ['3', '5', '4'], correctIndex: 1 };
+    const other: ChoiceQuestion = { ...question, choices: ['3', '5', '4'], correctIndex: 1 };
     expect(questionKey(question)).not.toBe(questionKey(other));
+    const otherClock: ClockQuestion = {
+      ...clockQuestion,
+      target: { hours: 4, minutes: 30 },
+    };
+    expect(questionKey(clockQuestion)).not.toBe(questionKey(otherClock));
   });
 
   it('finds what is wrong with a malformed question', () => {
@@ -392,17 +422,26 @@ describe('game kinds', () => {
     expect(questionProblems({ ...question, correctIndex: 3 })).toHaveLength(1);
     expect(questionProblems({ ...question, choices: ['4', '4'] })).toHaveLength(1);
     expect(questionProblems({ ...question, prompt: '' })).toContain('an empty prompt');
+
+    expect(questionProblems(clockQuestion)).toEqual([]);
+    expect(
+      questionProblems({ ...clockQuestion, start: clockQuestion.target }),
+    ).toContain('clock starts already set to the target time');
+    expect(
+      questionProblems({ ...clockQuestion, target: { hours: 3, minutes: 20 } }),
+    ).toHaveLength(1);
   });
 
   it('has something to say before every retry', () => {
     expect(choiceKind.retryHint.length).toBeGreaterThan(0);
+    expect(clockKind.retryHint.length).toBeGreaterThan(0);
   });
 });
 
 describe('question packs', () => {
-  it('registers five packs with unique ids', () => {
+  it('registers six packs with unique ids', () => {
     const ids = QUESTION_PACKS.map((pack) => pack.id);
-    expect(ids).toEqual(['counting', 'maths', 'english', 'french', 'science']);
+    expect(ids).toEqual(['counting', 'maths', 'clock', 'english', 'french', 'science']);
     expect(new Set(ids).size).toBe(ids.length);
   });
 
@@ -435,7 +474,7 @@ describe('question packs', () => {
     const pack = findPack('maths')!;
     const rng = new Rng(4242);
     for (let i = 0; i < 500; i++) {
-      const question = pack.generate(3, rng, defaultSelection(pack));
+      const question = pack.generate(3, rng, defaultSelection(pack)) as ChoiceQuestion;
       const answer = Number(question.choices[question.correctIndex]);
       expect(Number.isFinite(answer)).toBe(true);
       expect(answer).toBeGreaterThanOrEqual(0);
@@ -448,7 +487,7 @@ describe('question packs', () => {
     for (const [level, max] of [[1, 5], [2, 10], [3, 20]]) {
       const seen = new Set<number>();
       for (let i = 0; i < 300; i++) {
-        const question = pack.generate(level, rng, defaultSelection(pack));
+        const question = pack.generate(level, rng, defaultSelection(pack)) as ChoiceQuestion;
         const answer = Number(question.choices[question.correctIndex]);
         expect(question.count?.amount).toBe(answer);
         expect(answer).toBeGreaterThanOrEqual(1);
@@ -468,9 +507,26 @@ describe('question packs', () => {
     const pack = findPack('french')!;
     const rng = new Rng(99);
     for (let i = 0; i < 100; i++) {
-      const question = pack.generate(4, rng, defaultSelection(pack));
+      const question = pack.generate(4, rng, defaultSelection(pack)) as ChoiceQuestion;
       expect(question.choices.sort()).toEqual(['la', 'le']);
     }
+  });
+
+  it('generates both reading and hand-setting clock questions across English and French', () => {
+    const pack = findPack('clock')!;
+    const rng = new Rng(2026);
+    const kinds = new Set<string>();
+    const instructions = new Set<string>();
+    for (let i = 0; i < 120; i++) {
+      const question = pack.generate(2, rng, defaultSelection(pack));
+      kinds.add(question.kind);
+      if (question.instruction) instructions.add(question.instruction);
+    }
+    expect([...kinds].sort()).toEqual(['choice', 'clock']);
+    expect(instructions.has('What time is it?')).toBe(true);
+    expect(instructions.has('Quelle heure est-il\u00a0?')).toBe(true);
+    expect(instructions.has('Set the clock to')).toBe(true);
+    expect(instructions.has("Règle l'horloge sur")).toBe(true);
   });
 });
 
@@ -533,7 +589,7 @@ describe('pack options', () => {
     const selection: PackSelection = { ...defaultSelection(pack), tables: ['3'] };
 
     for (let i = 0; i < 200; i++) {
-      const question = pack.generate(5, rng, selection);
+      const question = pack.generate(5, rng, selection) as ChoiceQuestion;
       const [a] = question.prompt.split(' ');
       expect(a, question.prompt).toBe('3');
       expect(Number(question.choices[question.correctIndex]) % 3).toBe(0);
@@ -596,8 +652,23 @@ describe('pack options', () => {
     const pack = findPack('french')!;
     const rng = new Rng(17);
     for (let i = 0; i < 100; i++) {
-      const question = pack.generate(4, rng, { topics: ['colours'] });
+      const question = pack.generate(4, rng, { topics: ['colours'] }) as ChoiceQuestion;
       expect(question.choices.sort()).toEqual(['la', 'le']);
+    }
+  });
+
+  it('restricts Telling Time to the chosen activity and language', () => {
+    const pack = findPack('clock')!;
+    const rng = new Rng(23);
+    const setOnlyFr: PackSelection = {
+      activities: ['set'],
+      formats: ['words'],
+      languages: ['fr'],
+    };
+    for (let i = 0; i < 50; i++) {
+      const question = pack.generate(2, rng, setOnlyFr);
+      expect(question.kind).toBe('clock');
+      expect(question.instruction).toBe("Règle l'horloge sur");
     }
   });
 });
@@ -699,6 +770,25 @@ describe('switching a whole category off', () => {
     expect(isLevelAvailable(pack, 1, { topics: ['colours'] })).toBe(true);
     // Numbers do not use topics at all, so they stay open.
     expect(isLevelAvailable(pack, 3, { topics: [] })).toBe(true);
+  });
+
+  it('closes Telling Time when words-and-digital matching has only one format on', () => {
+    const pack = findPack('clock')!;
+    expect(
+      availableLevels(pack, {
+        activities: ['match'],
+        formats: ['words'],
+        languages: ['en'],
+      }),
+    ).toEqual([]);
+    // Keeping "read" on alongside "match" stays playable by dropping "match".
+    expect(
+      isLevelAvailable(pack, 1, {
+        activities: ['read', 'match'],
+        formats: ['words'],
+        languages: ['en'],
+      }),
+    ).toBe(true);
   });
 
   it('can leave a pack with nothing playable at all', () => {

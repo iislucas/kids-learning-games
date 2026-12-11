@@ -95,21 +95,23 @@ on the map as well, follow the
 
 ### Kinds of question
 
-Every question has a `kind`. Today there is one, `choice`: pick the right one of
-up to four buttons. The rest of the game is written so that another kind (typing
-a number, putting pictures in order) can be added without touching rounds,
-stars, retries, challenges or the map:
+Every question has a `kind`. Today there are two: `choice` (pick the right one
+of up to four buttons) and `clock` (drag or step the hour and minute hands on an
+analog clock face to match a time). The rest of the game is written so that
+another kind (typing a number, putting pictures in order) can be added without
+touching rounds, stars, retries, challenges or the map:
 
-- **What a question shows** is shared by every kind: the prompt, a picture, or
-  things to count, drawn by
+- **What a question shows** is shared by every kind: the prompt, a picture,
+  things to count or a clock face, drawn by
   [`question-prompt`](src/app/components/question-prompt/question-prompt.ts).
 - **How it is answered** belongs to the kind. Its rules live in
   [`game-kinds.ts`](src/app/quiz/game-kinds.ts): marking an answer, telling two
   questions apart for "never twice running", what makes one malformed (which
-  the pack specs use), and what to say before a retry. Its buttons are a
-  component of their own, such as
-  [`choice-answers`](src/app/components/choice-answers/choice-answers.ts), which
-  the play screen picks with a `@switch` on the kind.
+  the pack specs use), and what to say before a retry. Its controls are a
+  component of their own —
+  [`choice-answers`](src/app/components/choice-answers/choice-answers.ts) or
+  [`clock-answer`](src/app/components/clock-answer/clock-answer.ts) — which the
+  play screen picks with a `@switch` on the kind.
 
 `QuizSession` only ever calls `isCorrect` and `questionKey`, so it has no idea
 which kind it is running.
@@ -132,6 +134,7 @@ changing one restarts the round.
 | --- | --- |
 | Counting | None — the things to count (cats, flowers, trees…) are just variety |
 | Number Fun | Which **times tables** (2–12, defaults 2/3/4/5/10); which operations appear in the mixed round |
+| Telling Time | Ways to play (read the clock, set the hands, words & digital); time style (words, digital); language (English, Français) |
 | Word Play | Word difficulty — short, longer, tricky |
 | Français | Word topics — animals, food, colours, school, family |
 | Wonder Quiz | Quiz topics — animals, body, space, nature |
@@ -151,6 +154,8 @@ a pack can add `levelAvailable` for cases the generic rule cannot see:
   whenever no tables are on.
 - **French le/la** needs a topic containing nouns; colours are adjectives, so a
   colours-only selection closes that round.
+- **Telling Time** drops "Words & digital" matching whenever only one format is
+  on, and closes if that was the only activity chosen.
 
 Around that:
 
@@ -213,10 +218,12 @@ something.
 
 Challenges are declared on the pack that owns their content
 ([`Challenge`](src/app/quiz/question.types.ts)) and flattened into a registry by
-[`challenges.ts`](src/app/quiz/challenges.ts). There are 51: the eleven times
-tables, the ten adding families, the ten take-away families, the three word
-bands plus sight words and rhymes, the five French topics plus numbers, the
-four quiz topics, and four counting bands (1–5 up to 16–20). One is played with `?challenge=<id>` on the play screen;
+[`challenges.ts`](src/app/quiz/challenges.ts). There are 57: the eleven times
+tables, the ten adding families, the ten take-away families, six clock-telling
+challenges (o'clock, half past, quarter hours, setting the hands, French time
+and 5-minute steps), the three word bands plus sight words and rhymes, the five
+French topics plus numbers, the four quiz topics, and four counting bands (1–5
+up to 16–20). One is played with `?challenge=<id>` on the play screen;
 `QuizSession` takes the deck instead of generating, and the round is as long as
 the deck.
 
@@ -231,7 +238,7 @@ The spot stays on the map, struck through, saying which setting closed it.
 
 ### The map (`/`)
 
-The 51 challenges are places in a landscape the fox walks around in eight
+The 57 challenges are places in a landscape the fox walks around in eight
 directions. **Tapping is the whole interface** — tap the ground and she walks
 there, tap a place and she walks to it and it opens. Arrow keys and WASD work
 too, for a laptop.
@@ -242,12 +249,14 @@ Three things make the map the collection screen as well as the menu:
   empty, just its name on bare ground. The gold star grows a small landmark
   there, and the crown grows it big. Each region has its own: a windmill on the
   hills, a lily pad on the ponds, a cave in the caves, an oak in the wood, a
-  town house in the village, a sunflower in the meadow and a sandcastle on the
-  beach. A finished place is recognisable from across the map. See
+  town house in the village, a sunflower in the meadow, a sandcastle on the
+  beach and a clock tower in the clockwork garden. A finished place is
+  recognisable from across the map. See
   [`spot-build.ts`](src/app/explore/spot-build.ts).
 - **Each region gets one extra piece at random** — a sheep or a hay barn on the
   hills, a rowing boat or a duck house on the ponds, a lighthouse or a beach
-  umbrella on the beach. It is rolled the first time the map opens and kept in
+  umbrella on the beach, an hourglass or a cuckoo birdhouse in the clockwork
+  garden. It is rolled the first time the map opens and kept in
   `klg.mapExtras`, so a fresh start rolls a new set.
 - **Prizes sit where they were won.** They unlock on a cumulative star total,
   which knows nothing about place, so the place is recorded as it happens

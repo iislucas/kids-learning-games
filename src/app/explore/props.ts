@@ -51,6 +51,16 @@ const PROP_TABLE = {
     description: 'a little cluster of three pretty seashells, a scallop, a spiral and a pink one',
     scale: 0.5,
   },
+  topiary: {
+    description: 'a single round clipped green boxwood garden bush in a warm terracotta pot',
+    looksLike: 'tree',
+    scale: 0.85,
+  },
+  sundial: {
+    description: 'a single small pale stone garden sundial on a round pedestal with a little golden brass pointer',
+    looksLike: 'boulder',
+    scale: 0.78,
+  },
 
   // ── Landmarks, grown at a place as it is won ──
   windmill: {
@@ -82,6 +92,11 @@ const PROP_TABLE = {
   sandcastle: {
     description: 'a single sandcastle with three towers, crenellations and a little red flag on top',
     looksLike: 'boulder',
+  },
+  clocktower: {
+    description:
+      'a single charming storybook stone clock tower with a warm terracotta tiled pointed roof and a big round golden clock face',
+    looksLike: 'cottage',
   },
 
   // ── Extras, one picked at random for each region ──
@@ -140,6 +155,15 @@ const PROP_TABLE = {
   lighthouse: {
     description: 'a single small red and white striped lighthouse on a few rocks',
     looksLike: 'pine',
+  },
+  hourglass: {
+    description: 'a single whimsical wooden and brass garden hourglass filled with golden sand',
+    looksLike: 'pine',
+  },
+  cuckoo: {
+    description:
+      'a single cosy carved wooden cuckoo clock birdhouse on a short wooden post with a tiny blue bird peeking out',
+    looksLike: 'cottage',
   },
 } satisfies Record<string, PropDef>;
 
