@@ -41,6 +41,13 @@ import {
   vectorFor,
 } from '../../explore/explorer';
 import {
+  BouncerPose,
+  BouncerState,
+  createBouncers,
+  poseOfBouncer,
+  stepBouncer,
+} from '../../explore/bouncer';
+import {
   PlacedProp,
   cssUrl,
   noise,
@@ -165,6 +172,16 @@ export class MapPage {
       src: assetUrl(prop.file),
     })),
   );
+
+  /** Playful seasonal visitors (e.g. snowmen) that occasionally hop across the map. */
+  readonly bouncerConfig = computed(() => {
+    const def = this.themeService.theme().bouncers;
+    return def ? { ...def, src: assetUrl(def.file) } : null;
+  });
+  readonly bouncerPoses = signal<BouncerPose[]>([]);
+  private bouncerStates: BouncerState[] = [];
+  private bouncerFrame: number | null = null;
+  private lastBouncerAt = 0;
 
   // Deliberately not `required`: the render callback reads it before Angular
   // has necessarily resolved it, and a required query throws rather than
@@ -346,8 +363,22 @@ export class MapPage {
   readonly totalBadges = computed(() => this.layout.spots.length * BADGES.length);
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.stopWalking());
+    inject(DestroyRef).onDestroy(() => {
+      this.stopWalking();
+      this.stopBouncers();
+    });
     this.rollMissingExtras();
+
+    // Start or stop occasional bouncing seasonal visitors (like snowmen).
+    effect(() => {
+      const cfg = this.bouncerConfig();
+      untracked(() => {
+        this.stopBouncers();
+        if (cfg && !this.prefersReducedMotion()) {
+          this.startBouncers(cfg.count);
+        }
+      });
+    });
 
     // The opening shot. The effect below only fires when she moves, and on
     // arrival she has not moved yet — so without this the map opens at its
@@ -494,6 +525,29 @@ export class MapPage {
     if (this.frame !== null) cancelAnimationFrame(this.frame);
     this.frame = null;
     this.moving.set(false);
+  }
+
+  private startBouncers(count: number): void {
+    if (typeof requestAnimationFrame === 'undefined') return;
+    this.bouncerStates = createBouncers(count);
+    this.lastBouncerAt = performance.now();
+    this.bouncerPoses.set(this.bouncerStates.map(poseOfBouncer));
+    this.bouncerFrame = requestAnimationFrame((now) => this.tickBouncers(now));
+  }
+
+  private tickBouncers(now: number): void {
+    const dt = Math.min((now - this.lastBouncerAt) / 1000, 0.1);
+    this.lastBouncerAt = now;
+    this.bouncerStates = this.bouncerStates.map((state) => stepBouncer(state, dt));
+    this.bouncerPoses.set(this.bouncerStates.map(poseOfBouncer));
+    this.bouncerFrame = requestAnimationFrame((next) => this.tickBouncers(next));
+  }
+
+  private stopBouncers(): void {
+    if (this.bouncerFrame !== null) cancelAnimationFrame(this.bouncerFrame);
+    this.bouncerFrame = null;
+    this.bouncerStates = [];
+    this.bouncerPoses.set([]);
   }
 
   /** Standing on a spot opens it; standing on grass just stops. */

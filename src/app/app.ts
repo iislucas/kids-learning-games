@@ -54,6 +54,10 @@ export class App {
   readonly homeHref = computed(() => this.router.hrefForView(Views.Home));
   readonly prizesHref = computed(() => this.router.hrefForView(Views.Prizes));
   readonly settingsHref = computed(() => this.router.hrefForView(Views.Settings));
+  readonly inSettings = computed(() => this.view() === Views.Settings);
+  readonly settingsToggleHref = computed(() =>
+    this.inSettings() ? this.mapHref() : this.settingsHref(),
+  );
 
   navigate(event: Event, href: string): void {
     // Let modified clicks (open in new tab, etc.) behave normally.

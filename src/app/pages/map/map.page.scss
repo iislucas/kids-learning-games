@@ -267,9 +267,36 @@
   }
 }
 
+.bouncer {
+  position: absolute;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.bouncer__shadow {
+  position: absolute;
+  left: -20px;
+  top: -7px;
+  width: 40px;
+  height: 14px;
+  border-radius: 50%;
+  background: rgba(45, 72, 108, 0.24);
+  transform-origin: center;
+}
+
+.bouncer__sprite {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: auto;
+  transform-origin: 50% 88%;
+  filter: drop-shadow(0 3px 3px rgba(44, 36, 64, 0.18));
+}
+
 .walker {
   position: absolute;
   pointer-events: none;
+  z-index: 5;
   /* Her feet, not her middle, sit on the spot. */
   transform: translate(-50%, -76%);
   filter: drop-shadow(0 6px 4px rgba(44, 36, 64, 0.28));

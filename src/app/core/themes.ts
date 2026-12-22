@@ -32,6 +32,22 @@ export interface PlacedThemeProp {
   width: number;
 }
 
+export interface ThemeCostumeDef {
+  /** Hat image path relative to `public/`. */
+  hat: string;
+  /** Single boot image path relative to `public/` (mirrored for left/right). */
+  boot: string;
+}
+
+export interface ThemeBouncerDef {
+  /** Sprite image path relative to `public/`. */
+  file: string;
+  /** Rendered width in map pixels. */
+  width: number;
+  /** How many occasional visitors can hop across the map. */
+  count: number;
+}
+
 export interface ThemeDef {
   id: ThemeId;
   name: string;
@@ -52,6 +68,10 @@ export interface ThemeDef {
   ambient: ThemeAmbient;
   /** Optional festive decorations placed on open ground across the map. */
   mapDecor: readonly ThemeMapPropDef[];
+  /** Optional hat & boots worn by Momo, Kai and custom characters. */
+  costume: ThemeCostumeDef | null;
+  /** Optional playful visitors (like bouncing snowmen) that occasionally hop across the map. */
+  bouncers: ThemeBouncerDef | null;
 }
 
 const THEME_TABLE = {
@@ -69,6 +89,8 @@ const THEME_TABLE = {
     },
     ambient: 'none',
     mapDecor: [],
+    costume: null,
+    bouncers: null,
   },
   christmas: {
     id: 'christmas',
@@ -88,6 +110,15 @@ const THEME_TABLE = {
       { id: 'snowman', file: 'media/themes/christmas/snowman.webp', width: 78 },
       { id: 'presents', file: 'media/themes/christmas/presents.webp', width: 64 },
     ],
+    costume: {
+      hat: 'media/themes/christmas/hat.webp',
+      boot: 'media/themes/christmas/boot.webp',
+    },
+    bouncers: {
+      file: 'media/themes/christmas/snowman.webp',
+      width: 68,
+      count: 3,
+    },
   },
 } as const satisfies Record<string, Omit<ThemeDef, 'id'> & { id: string }>;
 

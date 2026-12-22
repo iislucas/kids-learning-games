@@ -192,6 +192,43 @@
         </button>
       }
 
+      <!-- Occasional bouncing seasonal visitors (e.g. snowmen in Christmas mode). -->
+      @if (bouncerConfig(); as bcfg) {
+        @for (bouncer of bouncerPoses(); track bouncer.id) {
+          @if (bouncer.visible) {
+            <span
+              class="bouncer"
+              aria-hidden="true"
+              [style.left.px]="bouncer.x"
+              [style.top.px]="bouncer.y"
+              [style.opacity]="bouncer.opacity"
+            >
+              <span
+                class="bouncer__shadow"
+                [style.transform]="'scale(' + (1 - bouncer.lift / 90) + ')'"
+              ></span>
+              <img
+                class="bouncer__sprite"
+                [src]="bcfg.src"
+                [style.width.px]="bcfg.width"
+                [style.transform]="
+                  'translate(-50%, calc(-88% - ' +
+                  bouncer.lift +
+                  'px)) scale(' +
+                  bouncer.scaleX +
+                  ', ' +
+                  bouncer.scaleY +
+                  ') rotate(' +
+                  bouncer.tilt +
+                  'deg)'
+                "
+                alt=""
+              />
+            </span>
+          }
+        }
+      }
+
       <app-walk-sprite
         class="walker"
         [character]="character()"

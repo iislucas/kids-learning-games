@@ -10,7 +10,10 @@ import {
   untracked,
 } from '@angular/core';
 import { CharacterDef } from '../../media/media.types';
+import { assetUrl } from '../../media/default-pack';
 import { Direction } from '../../explore/explorer';
+import { ThemeService } from '../../core/theme.service';
+import { walkCostumeLayout } from '../../core/costume-anchors';
 
 /**
  * The character walking about the map, facing one of eight ways.
@@ -36,7 +39,32 @@ import { Direction } from '../../explore/explorer';
       [style.background-image]="'url(' + source().src + ')'"
       [style.background-size]="backgroundSize()"
       [style.background-position]="backgroundPosition()"
-    ></div>
+    >
+      @if (costume(); as gear) {
+        @for (b of gear.boots; track $index) {
+          <img
+            class="gear gear--boot"
+            [src]="gear.bootSrc"
+            alt=""
+            aria-hidden="true"
+            [style.left.%]="b.left"
+            [style.top.%]="b.top"
+            [style.width.%]="b.width"
+            [style.transform]="pieceTransform(b.flipX, b.rotate)"
+          />
+        }
+        <img
+          class="gear gear--hat"
+          [src]="gear.hatSrc"
+          alt=""
+          aria-hidden="true"
+          [style.left.%]="gear.hat.left"
+          [style.top.%]="gear.hat.top"
+          [style.width.%]="gear.hat.width"
+          [style.transform]="pieceTransform(gear.hat.flipX, gear.hat.rotate)"
+        />
+      }
+    </div>
   `,
   styles: [
     `
@@ -44,14 +72,30 @@ import { Direction } from '../../explore/explorer';
         display: block;
       }
       .walker {
+        position: relative;
+        overflow: visible;
         background-repeat: no-repeat;
         image-rendering: -webkit-optimize-contrast;
         will-change: background-position;
+      }
+      .gear {
+        position: absolute;
+        height: auto;
+        pointer-events: none;
+        user-select: none;
+      }
+      .gear--hat {
+        filter: drop-shadow(0 2px 2px rgba(44, 36, 64, 0.16));
+      }
+      .gear--boot {
+        filter: drop-shadow(0 1px 1px rgba(44, 36, 64, 0.2));
       }
     `,
   ],
 })
 export class WalkSprite {
+  private readonly themeService = inject(ThemeService);
+
   readonly character = input.required<CharacterDef>();
   readonly direction = input<Direction>('s');
   /** Animates only while she is actually going somewhere. */
@@ -96,6 +140,28 @@ export class WalkSprite {
     const y = rows > 1 ? (Math.min(row, rows - 1) / (rows - 1)) * 100 : 0;
     return `${x}% ${y}%`;
   });
+
+  readonly costume = computed(() => {
+    const def = this.themeService.theme().costume;
+    if (!def) return null;
+    const layout = walkCostumeLayout(
+      this.character().id,
+      this.direction(),
+      this.frameIndex(),
+    );
+    return {
+      hatSrc: assetUrl(def.hat),
+      bootSrc: assetUrl(def.boot),
+      hat: layout.hat,
+      boots: layout.boots,
+    };
+  });
+
+  pieceTransform(flipX: boolean, rotate: number): string {
+    const flip = flipX ? ' scaleX(-1)' : '';
+    const rot = rotate ? ` rotate(${rotate}deg)` : '';
+    return `translate(-50%, -50%)${flip}${rot}`;
+  }
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.stop());

@@ -73,6 +73,12 @@
   }
 }
 
+.icon-btn--active {
+  box-shadow:
+    inset 0 0 0 2.5px var(--brand),
+    0 3px 0 var(--line);
+}
+
 .notfound {
   text-align: center;
 }

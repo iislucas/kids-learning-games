@@ -26,9 +26,11 @@
 
       <a
         class="icon-btn"
-        [href]="settingsHref()"
-        (click)="navigate($event, settingsHref())"
-        aria-label="Settings"
+        [class.icon-btn--active]="inSettings()"
+        [href]="settingsToggleHref()"
+        (click)="navigate($event, settingsToggleHref())"
+        [attr.aria-current]="inSettings() ? 'page' : null"
+        [attr.aria-label]="inSettings() ? 'Close settings and return to the map' : 'Settings'"
         >⚙️</a
       >
     </div>
