@@ -1,6 +1,8 @@
-import { Injectable, computed, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { readJson, removeKey, storedSignal, writeJson } from '../core/stored-signal';
-import { defaultMediaPack } from './default-pack';
+import { ThemeService } from '../core/theme.service';
+import { applyThemeToCharacter } from '../core/themes';
+import { assetUrl, defaultMediaPack } from './default-pack';
 import { CharacterDef, ImageDef, MediaPack, SoundDef, SoundId } from './media.types';
 
 const STORAGE_KEY = 'klg.mediaPack';
@@ -18,6 +20,8 @@ const STORAGE_KEY = 'klg.mediaPack';
  */
 @Injectable({ providedIn: 'root' })
 export class MediaService {
+  private readonly themeService = inject(ThemeService);
+
   private readonly overridePack = signal<MediaPack | null>(
     readJson<MediaPack | null>(STORAGE_KEY, null),
   );
@@ -39,7 +43,10 @@ export class MediaService {
    */
   private readonly chosenCharacterId = storedSignal<string>('klg.character', '');
 
-  readonly characters = computed(() => this.pack().characters);
+  readonly characters = computed(() => {
+    const theme = this.themeService.theme();
+    return this.pack().characters.map((c) => applyThemeToCharacter(c, theme, assetUrl));
+  });
 
   /** True when there is a choice to offer at all. */
   readonly hasSeveralCharacters = computed(() => this.characters().length > 1);
@@ -54,15 +61,20 @@ export class MediaService {
 
   readonly character = computed<CharacterDef>(() => {
     const pack = this.pack();
+    const characters = this.characters();
     const chosen = this.chosenCharacterId();
     return (
       // A choice made on this device wins, but only while it still names a
       // character the pack has — importing a pack without it falls back rather
       // than leaving the game with no character at all.
-      (chosen ? pack.characters.find((c) => c.id === chosen) : undefined) ??
-      pack.characters.find((c) => c.id === pack.activeCharacterId) ??
-      pack.characters[0] ??
-      defaultMediaPack().characters[0]
+      (chosen ? characters.find((c) => c.id === chosen) : undefined) ??
+      characters.find((c) => c.id === pack.activeCharacterId) ??
+      characters[0] ??
+      applyThemeToCharacter(
+        defaultMediaPack().characters[0],
+        this.themeService.theme(),
+        assetUrl,
+      )
     );
   });
 

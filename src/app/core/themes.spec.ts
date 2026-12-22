@@ -1,6 +1,5 @@
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { DIRECTIONS } from '../explore/explorer';
 import {
   BOUNCE_HEIGHT,
   BOUNCER_CORRIDORS,
@@ -9,10 +8,11 @@ import {
   stepBouncer,
 } from '../explore/bouncer';
 import { MAP_HEIGHT, MAP_WIDTH, buildMapLayout } from '../explore/map-layout';
-import { poseCostumeLayout, walkCostumeLayout } from './costume-anchors';
+import { CharacterDef } from '../media/media.types';
 import {
   DEFAULT_THEME_ID,
   THEMES,
+  applyThemeToCharacter,
   isThemeId,
   placeThemeDecor,
   resolveThemeId,
@@ -20,6 +20,25 @@ import {
 } from './themes';
 
 const layout = buildMapLayout();
+
+function makeCharacter(id: string, poseSrc: string, walkSrc: string): CharacterDef {
+  return {
+    id,
+    name: id === 'momo' ? 'Momo' : 'Kai',
+    sheet: { src: poseSrc, cellWidth: 262, cellHeight: 340, cols: 4, rows: 2, frameCount: 8 },
+    animations: {
+      idle: { frames: [0, 1], fps: 1.4, loop: true },
+      correct: { frames: [2, 3], fps: 6, loop: false },
+      wrong: { frames: [4, 5], fps: 2.5, loop: false },
+      celebrate: { frames: [6, 7], fps: 5, loop: true },
+    },
+    walk: {
+      sheet: { src: walkSrc, cellWidth: 129, cellHeight: 154, cols: 4, rows: 8, frameCount: 32 },
+      directions: ['s', 'sw', 'w', 'nw', 'n', 'ne', 'e', 'se'],
+      fps: 8,
+    },
+  };
+}
 
 describe('seasonal themes', () => {
   it('registers Classic and Christmas themes with unique ids', () => {
@@ -48,11 +67,20 @@ describe('seasonal themes', () => {
     }
   });
 
-  it('commits every theme image asset (decor, costume, bouncers) under public/', () => {
+  it('commits every theme image asset (decor, character sheets, bouncers) under public/', () => {
     const files: string[] = [];
     for (const theme of THEMES) {
       files.push(...theme.mapDecor.map((prop) => prop.file));
-      if (theme.costume) files.push(theme.costume.hat, theme.costume.boot);
+      for (const entry of Object.values(theme.characterSheets)) {
+        if (!entry) continue;
+        files.push(entry.sheet.file, entry.walk.file);
+        expect(entry.sheet.cols * entry.sheet.rows).toBe(entry.sheet.frameCount);
+        expect(entry.walk.cols * entry.walk.rows).toBe(entry.walk.frameCount);
+        expect(entry.sheet.cellWidth).toBeGreaterThan(0);
+        expect(entry.sheet.cellHeight).toBeGreaterThan(0);
+        expect(entry.walk.cellWidth).toBeGreaterThan(0);
+        expect(entry.walk.cellHeight).toBeGreaterThan(0);
+      }
       if (theme.bouncers) files.push(theme.bouncers.file);
     }
     const missing = files.filter((file) => !existsSync(`public/${file}`));
@@ -80,31 +108,39 @@ describe('seasonal themes', () => {
   });
 });
 
-describe('character costume anchors', () => {
-  it('places hat and two boots for every pose frame of Momo, Kai, and custom characters', () => {
-    for (const id of ['momo', 'kai', 'custom']) {
-      for (let frame = 0; frame < 8; frame++) {
-        const placement = poseCostumeLayout(id, frame);
-        expect(placement.hat.width).toBeGreaterThan(30);
-        expect(placement.boots).toHaveLength(2);
-        for (const piece of placement.boots) {
-          expect(piece.width).toBeGreaterThan(15);
-          expect(piece.top).toBeGreaterThan(60);
-        }
-      }
-    }
+describe('themed character sprite sheets', () => {
+  const resolve = (path: string) => `/${path}`;
+
+  it('swaps pose and walk sheets for Momo and Kai in Christmas theme', () => {
+    const xmas = themeById('christmas');
+    const momo = makeCharacter('momo', '/media/characters/fox-poses.webp', '/media/characters/fox-walk.webp');
+    const kai = makeCharacter('kai', '/media/characters/dragon-poses.webp', '/media/characters/dragon-walk.webp');
+
+    const xmasMomo = applyThemeToCharacter(momo, xmas, resolve);
+    expect(xmasMomo.sheet.src).toBe('/media/themes/christmas/fox-poses.webp');
+    expect(xmasMomo.walk?.sheet.src).toBe('/media/themes/christmas/fox-walk.webp');
+    expect(xmasMomo.walk?.directions).toEqual(momo.walk?.directions);
+
+    const xmasKai = applyThemeToCharacter(kai, xmas, resolve);
+    expect(xmasKai.sheet.src).toBe('/media/themes/christmas/dragon-poses.webp');
+    expect(xmasKai.walk?.sheet.src).toBe('/media/themes/christmas/dragon-walk.webp');
   });
 
-  it('places hat and striding boots across all 8 walk directions and 4 frames', () => {
-    for (const id of ['momo', 'kai']) {
-      for (const dir of DIRECTIONS) {
-        for (let frame = 0; frame < 4; frame++) {
-          const placement = walkCostumeLayout(id, dir, frame);
-          expect(placement.hat.width).toBeGreaterThan(30);
-          expect(placement.boots).toHaveLength(2);
-        }
-      }
-    }
+  it('leaves characters unchanged under Classic theme or when using custom data-URI art', () => {
+    const classic = themeById('default');
+    const xmas = themeById('christmas');
+    const momo = makeCharacter('momo', '/media/characters/fox-poses.webp', '/media/characters/fox-walk.webp');
+    expect(applyThemeToCharacter(momo, classic, resolve)).toBe(momo);
+
+    const customMomo = makeCharacter(
+      'momo',
+      'data:image/webp;base64,AAA',
+      'data:image/webp;base64,BBB',
+    );
+    expect(applyThemeToCharacter(customMomo, xmas, resolve)).toBe(customMomo);
+
+    const unknown = makeCharacter('custom-cat', '/cat.webp', '/cat-walk.webp');
+    expect(applyThemeToCharacter(unknown, xmas, resolve)).toBe(unknown);
   });
 });
 

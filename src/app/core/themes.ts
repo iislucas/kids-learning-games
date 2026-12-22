@@ -1,14 +1,15 @@
 import { MapLayout } from '../explore/map-layout';
+import { CharacterDef } from '../media/media.types';
 
 /**
  * Seasonal and visual themes for the whole game.
  *
  * Adding a new seasonal theme (such as Halloween or Spring) takes one entry
  * here, its `[data-theme="<id>"]` palette tokens in `styles.scss` (and any
- * map/play tweaks), and optional decorative props committed under
- * `public/media/themes/<id>/`. Everything else — persistence, the Settings
- * picker, confetti, ambient effects, and map decorations — picks it up
- * automatically.
+ * map/play tweaks), and optional decorative props or festive character sheets
+ * committed under `public/media/themes/<id>/`. Everything else — persistence,
+ * the Settings picker, confetti, ambient effects, character sprites, and map
+ * decorations — picks it up automatically.
  *
  * Angular-free, so every rule is unit-tested directly.
  */
@@ -32,11 +33,21 @@ export interface PlacedThemeProp {
   width: number;
 }
 
-export interface ThemeCostumeDef {
-  /** Hat image path relative to `public/`. */
-  hat: string;
-  /** Single boot image path relative to `public/` (mirrored for left/right). */
-  boot: string;
+export interface ThemeSpriteSheetDef {
+  /** Sprite sheet path relative to `public/`. */
+  file: string;
+  cellWidth: number;
+  cellHeight: number;
+  cols: number;
+  rows: number;
+  frameCount: number;
+}
+
+export interface ThemeCharacterSheets {
+  /** Pose sheet (4×2) for idle, correct, wrong, and celebrate animations. */
+  sheet: ThemeSpriteSheetDef;
+  /** Eight-direction walk sheet (4×8) for walking around the map. */
+  walk: ThemeSpriteSheetDef;
 }
 
 export interface ThemeBouncerDef {
@@ -68,8 +79,8 @@ export interface ThemeDef {
   ambient: ThemeAmbient;
   /** Optional festive decorations placed on open ground across the map. */
   mapDecor: readonly ThemeMapPropDef[];
-  /** Optional hat & boots worn by Momo, Kai and custom characters. */
-  costume: ThemeCostumeDef | null;
+  /** Optional themed sprite sheets keyed by shipped character id (e.g. `momo`, `kai`). */
+  characterSheets: Partial<Record<string, ThemeCharacterSheets>>;
   /** Optional playful visitors (like bouncing snowmen) that occasionally hop across the map. */
   bouncers: ThemeBouncerDef | null;
 }
@@ -89,7 +100,7 @@ const THEME_TABLE = {
     },
     ambient: 'none',
     mapDecor: [],
-    costume: null,
+    characterSheets: {},
     bouncers: null,
   },
   christmas: {
@@ -110,9 +121,43 @@ const THEME_TABLE = {
       { id: 'snowman', file: 'media/themes/christmas/snowman.webp', width: 78 },
       { id: 'presents', file: 'media/themes/christmas/presents.webp', width: 64 },
     ],
-    costume: {
-      hat: 'media/themes/christmas/hat.webp',
-      boot: 'media/themes/christmas/boot.webp',
+    characterSheets: {
+      momo: {
+        sheet: {
+          file: 'media/themes/christmas/fox-poses.webp',
+          cellWidth: 200,
+          cellHeight: 259,
+          cols: 4,
+          rows: 2,
+          frameCount: 8,
+        },
+        walk: {
+          file: 'media/themes/christmas/fox-walk.webp',
+          cellWidth: 89,
+          cellHeight: 119,
+          cols: 4,
+          rows: 8,
+          frameCount: 32,
+        },
+      },
+      kai: {
+        sheet: {
+          file: 'media/themes/christmas/dragon-poses.webp',
+          cellWidth: 200,
+          cellHeight: 260,
+          cols: 4,
+          rows: 2,
+          frameCount: 8,
+        },
+        walk: {
+          file: 'media/themes/christmas/dragon-walk.webp',
+          cellWidth: 83,
+          cellHeight: 119,
+          cols: 4,
+          rows: 8,
+          frameCount: 32,
+        },
+      },
     },
     bouncers: {
       file: 'media/themes/christmas/snowman.webp',
@@ -207,4 +252,50 @@ export function placeThemeDecor(
     });
   }
   return placed.sort((a, b) => a.y - b.y);
+}
+
+/**
+ * Applies a theme's festive sprite sheets (pose sheet and 8-direction walk
+ * sheet) to a character when the theme defines them and the character is still
+ * using shipped assets rather than a custom `data:` URI from the media studio.
+ */
+export function applyThemeToCharacter(
+  character: CharacterDef,
+  theme: ThemeDef,
+  resolveUrl: (path: string) => string,
+): CharacterDef {
+  const themed = theme.characterSheets[character.id];
+  if (!themed) return character;
+
+  const customPose = character.sheet.src.startsWith('data:');
+  const customWalk = character.walk?.sheet.src.startsWith('data:') ?? false;
+  if (customPose && (!character.walk || customWalk)) return character;
+
+  const sheet = customPose
+    ? character.sheet
+    : {
+        src: resolveUrl(themed.sheet.file),
+        cellWidth: themed.sheet.cellWidth,
+        cellHeight: themed.sheet.cellHeight,
+        cols: themed.sheet.cols,
+        rows: themed.sheet.rows,
+        frameCount: themed.sheet.frameCount,
+      };
+
+  const walk =
+    character.walk && !customWalk
+      ? {
+          ...character.walk,
+          sheet: {
+            src: resolveUrl(themed.walk.file),
+            cellWidth: themed.walk.cellWidth,
+            cellHeight: themed.walk.cellHeight,
+            cols: themed.walk.cols,
+            rows: themed.walk.rows,
+            frameCount: themed.walk.frameCount,
+          },
+        }
+      : character.walk;
+
+  return { ...character, sheet, walk };
 }

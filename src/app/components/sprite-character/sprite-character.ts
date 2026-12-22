@@ -10,9 +10,6 @@ import {
   untracked,
 } from '@angular/core';
 import { AnimationName, CharacterDef } from '../../media/media.types';
-import { assetUrl } from '../../media/default-pack';
-import { ThemeService } from '../../core/theme.service';
-import { poseCostumeLayout } from '../../core/costume-anchors';
 
 /**
  * Plays one animation from a sprite sheet.
@@ -38,32 +35,7 @@ import { poseCostumeLayout } from '../../core/costume-anchors';
       [style.background-image]="'url(' + character().sheet.src + ')'"
       [style.background-size]="backgroundSize()"
       [style.background-position]="backgroundPosition()"
-    >
-      @if (costume(); as gear) {
-        @for (b of gear.boots; track $index) {
-          <img
-            class="gear gear--boot"
-            [src]="gear.bootSrc"
-            alt=""
-            aria-hidden="true"
-            [style.left.%]="b.left"
-            [style.top.%]="b.top"
-            [style.width.%]="b.width"
-            [style.transform]="pieceTransform(b.flipX, b.rotate)"
-          />
-        }
-        <img
-          class="gear gear--hat"
-          [src]="gear.hatSrc"
-          alt=""
-          aria-hidden="true"
-          [style.left.%]="gear.hat.left"
-          [style.top.%]="gear.hat.top"
-          [style.width.%]="gear.hat.width"
-          [style.transform]="pieceTransform(gear.hat.flipX, gear.hat.rotate)"
-        />
-      }
-    </div>
+    ></div>
   `,
   styles: [
     `
@@ -71,32 +43,16 @@ import { poseCostumeLayout } from '../../core/costume-anchors';
         display: block;
       }
       .sprite {
-        position: relative;
-        overflow: visible;
         background-repeat: no-repeat;
         /* Sprite art should stay crisp rather than being smoothed when scaled
            up on a big screen. */
         image-rendering: -webkit-optimize-contrast;
         will-change: background-position;
       }
-      .gear {
-        position: absolute;
-        height: auto;
-        pointer-events: none;
-        user-select: none;
-      }
-      .gear--hat {
-        filter: drop-shadow(0 2px 2px rgba(44, 36, 64, 0.16));
-      }
-      .gear--boot {
-        filter: drop-shadow(0 1px 1px rgba(44, 36, 64, 0.2));
-      }
     `,
   ],
 })
 export class SpriteCharacter {
-  private readonly themeService = inject(ThemeService);
-
   readonly character = input.required<CharacterDef>();
   readonly animation = input<AnimationName>('idle');
   /** Rendered width in CSS pixels; height follows the cell aspect ratio. */
@@ -144,24 +100,6 @@ export class SpriteCharacter {
     // sheet, which would otherwise show blank.
     return Math.min(frame, Math.max(this.character().sheet.frameCount - 1, 0));
   });
-
-  readonly costume = computed(() => {
-    const def = this.themeService.theme().costume;
-    if (!def) return null;
-    const layout = poseCostumeLayout(this.character().id, this.currentFrame());
-    return {
-      hatSrc: assetUrl(def.hat),
-      bootSrc: assetUrl(def.boot),
-      hat: layout.hat,
-      boots: layout.boots,
-    };
-  });
-
-  pieceTransform(flipX: boolean, rotate: number): string {
-    const flip = flipX ? ' scaleX(-1)' : '';
-    const rot = rotate ? ` rotate(${rotate}deg)` : '';
-    return `translate(-50%, -50%)${flip}${rot}`;
-  }
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.stop());
