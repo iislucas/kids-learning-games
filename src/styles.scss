@@ -26,6 +26,20 @@
   --font: 'Nunito', 'Trebuchet MS', 'Segoe UI', system-ui, -apple-system, sans-serif;
 }
 
+/* Seasonal themes override the shared tokens on <html> via ThemeService. */
+:root[data-theme='christmas'] {
+  --ink: #1f2a3d;
+  --ink-soft: #56657c;
+  --page-1: #d4ebff;
+  --page-2: #fbe4e8;
+  --brand: #c9333b;
+  --brand-dark: #972027;
+  --good: #1e8f55;
+  --good-dark: #14693d;
+  --gold: #ffca3a;
+  --line: #d4e3f3;
+}
+
 * {
   box-sizing: border-box;
 }

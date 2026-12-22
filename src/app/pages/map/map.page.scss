@@ -191,9 +191,47 @@
   background: radial-gradient(closest-side, rgba(120, 88, 52, 0.45), rgba(120, 88, 52, 0));
 }
 
-.prop--extra {
+.prop--extra,
+.prop--decor {
   transform: translate(-50%, -86%);
   filter: drop-shadow(0 4px 3px rgba(44, 36, 64, 0.2));
+}
+
+/* ── Christmas winter wonderland overrides ── */
+:host-context([data-theme='christmas']) {
+  .viewport {
+    background: #dbeeff;
+  }
+
+  .world {
+    background:
+      radial-gradient(circle at 22% 18%, rgba(255, 255, 255, 0.7) 0 18%, transparent 50%),
+      radial-gradient(circle at 78% 68%, rgba(255, 255, 255, 0.65) 0 16%, transparent 48%),
+      linear-gradient(180deg, #edf6ff 0%, #d9ecfc 55%, #e5f1fd 100%);
+  }
+
+  .ground {
+    /* Soft frosty snow rim around every region while keeping its own ground recognisable. */
+    box-shadow:
+      0 10px 24px rgba(45, 78, 120, 0.16),
+      inset 0 0 0 8px rgba(255, 255, 255, 0.82),
+      inset 0 0 32px rgba(235, 246, 255, 0.45);
+  }
+
+  .tracks__edge {
+    stroke: #8bb4db;
+    opacity: 0.35;
+  }
+
+  .tracks__path {
+    stroke: #ffffff;
+    opacity: 0.92;
+  }
+
+  .region {
+    background: rgba(255, 255, 255, 0.94);
+    box-shadow: 0 3px 10px rgba(31, 42, 61, 0.14);
+  }
 }
 
 .place__label {

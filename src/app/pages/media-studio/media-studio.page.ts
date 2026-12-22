@@ -111,6 +111,7 @@ export class MediaStudioPage {
 
   readonly soundIds = SOUND_IDS;
   readonly soundLabels = SOUND_LABELS;
+  readonly mapHref = computed(() => this.router.hrefForView(Views.Map));
   readonly homeHref = computed(() => this.router.hrefForView(Views.Home));
 
   // ── Sprite generation state ────────────────────────────────────────────────

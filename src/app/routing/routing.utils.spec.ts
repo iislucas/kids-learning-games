@@ -4,6 +4,7 @@ import {
   matchUrlPartsToPathParts,
   mergeSubsts,
   matchUrl,
+  stripBasePath,
   updateSignalsFromSubsts,
   withParam,
 } from './routing.utils';
@@ -208,5 +209,15 @@ describe('withParam', () => {
       level: '2',
       challenge: 'maths.times.3',
     });
+  });
+});
+
+describe('stripBasePath', () => {
+  it('treats root, base path and index.html as the default map route', () => {
+    expect(stripBasePath('/', '/')).toBe('');
+    expect(stripBasePath('/index.html', '/')).toBe('');
+    expect(stripBasePath('/kids-learning-games/', '/kids-learning-games/')).toBe('');
+    expect(stripBasePath('/kids-learning-games', '/kids-learning-games/')).toBe('');
+    expect(stripBasePath('/kids-learning-games/index.html', '/kids-learning-games/')).toBe('');
   });
 });

@@ -1,7 +1,9 @@
+<app-theme-overlay />
+
 @if (showChrome()) {
   <header class="topbar">
     <a class="brand" [href]="mapHref()" (click)="navigate($event, mapHref())">
-      <span class="brand__mark" aria-hidden="true">🦊</span>
+      <span class="brand__mark" aria-hidden="true">{{ brandEmoji() }}</span>
       <span class="brand__text">Elyse's Learning Game</span>
     </a>
 
@@ -59,8 +61,8 @@
           <p class="notfound__emoji" aria-hidden="true">🐾</p>
           <h1>Nothing here</h1>
           <p>That page does not exist.</p>
-          <a class="btn" [href]="homeHref()" (click)="navigate($event, homeHref())"
-            >Back to the games</a
+          <a class="btn" [href]="mapHref()" (click)="navigate($event, mapHref())"
+            >Back to the map 🗺️</a
           >
         </div>
       </div>

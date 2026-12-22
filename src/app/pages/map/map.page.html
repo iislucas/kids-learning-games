@@ -1,7 +1,7 @@
 <div class="explore">
   <header class="explore__bar">
     <span class="explore__title">
-      <span aria-hidden="true">🗺️</span>
+      <span aria-hidden="true">{{ mapEmoji() }}</span>
       <span>
         <strong>Explore</strong>
         <span class="hint">{{ earnedCount() }} of {{ totalBadges() }} badges</span>
@@ -119,6 +119,19 @@
             [style.left.px]="extra.x"
             [style.top.px]="extra.y"
             [style.width.px]="extra.width"
+          />
+        }
+
+        <!-- Seasonal theme decorations standing on open ground between regions. -->
+        @for (decor of themeDecor(); track decor.id) {
+          <img
+            class="prop prop--decor"
+            [src]="decor.src"
+            alt=""
+            aria-hidden="true"
+            [style.left.px]="decor.x"
+            [style.top.px]="decor.y"
+            [style.width.px]="decor.width"
           />
         }
       }

@@ -13,6 +13,35 @@
     </label>
   </section>
 
+  <section class="card block">
+    <h2>Theme</h2>
+    <p class="hint">Dress up the map and games for the season.</p>
+    <ul class="themes">
+      @for (theme of themes; track theme.id) {
+        <li>
+          <button
+            class="theme__pick"
+            type="button"
+            [class.theme__pick--on]="isThemeChosen(theme.id)"
+            [attr.aria-pressed]="isThemeChosen(theme.id)"
+            (click)="chooseTheme(theme.id)"
+          >
+            <span class="theme__emoji" aria-hidden="true">{{ theme.emoji }}</span>
+            <span class="theme__body">
+              <strong class="theme__name">{{ theme.name }}</strong>
+              <span class="hint theme__desc">{{ theme.description }}</span>
+            </span>
+            <span class="theme__swatches" aria-hidden="true">
+              @for (colour of theme.swatches; track $index) {
+                <span class="theme__dot" [style.background]="colour"></span>
+              }
+            </span>
+          </button>
+        </li>
+      }
+    </ul>
+  </section>
+
   @if (hasSeveralCharacters()) {
     <section class="card block">
       <h2>Who do you want to play with?</h2>
@@ -85,7 +114,7 @@
         <p>
           <strong>Start again from scratch?</strong> This erases all stars, prizes
           and badges, everything built on the map, and every setting — sound,
-          character and which topics are switched on. It cannot be undone.
+          theme, character and which topics are switched on. It cannot be undone.
         </p>
         <p class="hint">Media studio keys and generated pictures are kept.</p>
         <div class="danger__actions">
@@ -113,6 +142,6 @@
   </section>
 
   <p>
-    <a [href]="homeHref()" (click)="go($event, homeHref())">← Back to the games</a>
+    <a [href]="mapHref()" (click)="go($event, mapHref())">← Back to the map</a>
   </p>
 </div>

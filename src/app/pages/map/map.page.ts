@@ -21,6 +21,9 @@ import { MasteryService } from '../../core/mastery.service';
 import { Prize } from '../../core/prizes';
 import { ProgressService } from '../../core/progress.service';
 import { MediaService } from '../../media/media.service';
+import { assetUrl } from '../../media/default-pack';
+import { ThemeService } from '../../core/theme.service';
+import { placeThemeDecor } from '../../core/themes';
 import {
   ChallengeRef,
   blockingOption,
@@ -142,16 +145,26 @@ export class MapPage {
   private readonly progress = inject(ProgressService);
   private readonly media = inject(MediaService);
   private readonly packOptions = inject(PackOptionsService);
+  private readonly themeService = inject(ThemeService);
 
   private readonly routeSignals = this.router.signals[Views.Map];
   private readonly atParam = this.routeSignals.urlParams.at;
   private readonly openParam = this.routeSignals.urlParams.open;
 
   readonly character = this.media.character;
+  readonly mapEmoji = computed(() => this.themeService.theme().mapEmoji);
   readonly layout = buildMapLayout();
   readonly badges = BADGES;
   readonly mapWidth = MAP_WIDTH;
   readonly mapHeight = MAP_HEIGHT;
+
+  /** Seasonal decorations (Christmas trees, snowmen, presents) on open ground. */
+  readonly themeDecor = computed(() =>
+    placeThemeDecor(this.themeService.theme(), this.layout).map((prop) => ({
+      ...prop,
+      src: assetUrl(prop.file),
+    })),
+  );
 
   // Deliberately not `required`: the render callback reads it before Angular
   // has necessarily resolved it, and a required query throws rather than

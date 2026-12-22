@@ -3,6 +3,8 @@ import { AppPathPatterns, Views } from './app.config';
 import { RoutingService } from './routing/routing.service';
 import { AudioService } from './core/audio.service';
 import { ProgressService } from './core/progress.service';
+import { ThemeService } from './core/theme.service';
+import { ThemeOverlay } from './components/theme-overlay/theme-overlay';
 import { HomePage } from './pages/home/home.page';
 import { PlayPage } from './pages/play/play.page';
 import { MapPage } from './pages/map/map.page';
@@ -13,7 +15,15 @@ import { SettingsPage } from './pages/settings/settings.page';
 @Component({
   selector: 'app-root',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [HomePage, PlayPage, MapPage, PrizesPage, MediaStudioPage, SettingsPage],
+  imports: [
+    ThemeOverlay,
+    HomePage,
+    PlayPage,
+    MapPage,
+    PrizesPage,
+    MediaStudioPage,
+    SettingsPage,
+  ],
   templateUrl: './app.html',
   styleUrl: './app.scss',
 })
@@ -24,11 +34,13 @@ export class App {
     inject(RoutingService<AppPathPatterns>);
   private readonly audio = inject(AudioService);
   private readonly progress = inject(ProgressService);
+  private readonly themeService = inject(ThemeService);
 
   readonly Views = Views;
   readonly view = computed(() => this.router.matchedPatternId());
   readonly stars = this.progress.stars;
   readonly soundsOn = this.audio.soundsEnabled;
+  readonly brandEmoji = computed(() => this.themeService.theme().brandEmoji);
 
   /**
    * The play screen and the map own the whole viewport, so the chrome steps

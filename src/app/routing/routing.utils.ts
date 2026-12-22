@@ -325,14 +325,19 @@ export function documentBasePath(): string {
  * which makes this safe to apply to already-stripped paths.
  */
 export function stripBasePath(pathAndParams: string, basePath: string): string {
+  let stripped: string;
   if (pathAndParams.startsWith(basePath)) {
-    return pathAndParams.substring(basePath.length);
+    stripped = pathAndParams.substring(basePath.length);
+  } else if (pathAndParams === basePath.slice(0, -1)) {
+    // The base itself, written without its trailing slash.
+    stripped = '';
+  } else {
+    stripped = pathAndParams.startsWith('/') ? pathAndParams.substring(1) : pathAndParams;
   }
-  // The base itself, written without its trailing slash.
-  if (pathAndParams === basePath.slice(0, -1)) {
-    return '';
-  }
-  return pathAndParams.startsWith('/') ? pathAndParams.substring(1) : pathAndParams;
+  // Opening `/index.html` directly (e.g. a saved shortcut) lands on the map.
+  if (stripped === 'index.html') return '';
+  if (stripped.startsWith('index.html?')) return stripped.substring('index.html'.length);
+  return stripped;
 }
 
 /** The inverse of stripBasePath: an absolute URL path the browser can use. */

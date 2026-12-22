@@ -8,6 +8,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { ThemeService } from '../../core/theme.service';
 
 interface Piece {
   id: number;
@@ -18,9 +19,6 @@ interface Piece {
   rotation: number;
   emoji: string | null;
 }
-
-const COLOURS = ['#ffc53f', '#7a5cf0', '#1fa97a', '#e8484f', '#4f8ff7', '#ff8fc7'];
-const EMOJI = ['⭐', '✨', '🎉', '💫'];
 
 /**
  * A short celebratory burst, done with plain DOM elements and CSS keyframes.
@@ -93,6 +91,8 @@ const EMOJI = ['⭐', '✨', '🎉', '💫'];
   ],
 })
 export class ConfettiBurst {
+  private readonly themeService = inject(ThemeService);
+
   /** Increment this to fire a burst. */
   readonly trigger = input(0);
   readonly count = input(28);
@@ -115,17 +115,18 @@ export class ConfettiBurst {
   }
 
   private fire(): void {
+    const { colours, emoji } = this.themeService.theme().confetti;
     const pieces: Piece[] = [];
     for (let i = 0; i < this.count(); i++) {
-      const useEmoji = i % 5 === 0;
+      const useEmoji = i % 5 === 0 && emoji.length > 0;
       pieces.push({
         id: this.nextId++,
         left: Math.random() * 100,
         delay: Math.random() * 260,
         duration: 1400 + Math.random() * 900,
-        colour: COLOURS[i % COLOURS.length],
+        colour: colours[i % colours.length],
         rotation: (Math.random() > 0.5 ? 1 : -1) * (180 + Math.random() * 540),
-        emoji: useEmoji ? EMOJI[i % EMOJI.length] : null,
+        emoji: useEmoji ? emoji[i % emoji.length] : null,
       });
     }
     this.pieces.set(pieces);

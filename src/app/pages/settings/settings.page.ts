@@ -4,6 +4,8 @@ import { RoutingService } from '../../routing/routing.service';
 import { AudioService } from '../../core/audio.service';
 import { eraseForFreshStart } from '../../core/fresh-start';
 import { ProgressService } from '../../core/progress.service';
+import { ThemeService } from '../../core/theme.service';
+import { ThemeId } from '../../core/themes';
 import { MediaService } from '../../media/media.service';
 import { SpriteCharacter } from '../../components/sprite-character/sprite-character';
 import { QUESTION_PACKS } from '../../quiz/pack-registry';
@@ -21,6 +23,7 @@ export class SettingsPage {
   private readonly audio = inject(AudioService);
   private readonly progress = inject(ProgressService);
   private readonly media = inject(MediaService);
+  private readonly themeService = inject(ThemeService);
 
   readonly soundsEnabled = this.audio.soundsEnabled;
   readonly musicEnabled = this.audio.musicEnabled;
@@ -30,10 +33,14 @@ export class SettingsPage {
 
   readonly confirmingReset = signal(false);
 
+  readonly themes = this.themeService.themes;
+  readonly activeThemeId = this.themeService.themeId;
+
   readonly characters = this.media.characters;
   readonly hasSeveralCharacters = this.media.hasSeveralCharacters;
   readonly chosenCharacter = this.media.character;
 
+  readonly mapHref = computed(() => this.router.hrefForView(Views.Map));
   readonly mediaHref = computed(() => this.router.hrefForView(Views.MediaStudio));
   readonly homeHref = computed(() => this.router.hrefForView(Views.Home));
 
@@ -43,6 +50,15 @@ export class SettingsPage {
       stats: this.progress.statsFor(pack.id),
     })),
   );
+
+  chooseTheme(id: ThemeId): void {
+    this.themeService.choose(id);
+    this.audio.play('tap');
+  }
+
+  isThemeChosen(id: ThemeId): boolean {
+    return this.activeThemeId() === id;
+  }
 
   chooseCharacter(id: string): void {
     this.media.chooseCharacter(id);
