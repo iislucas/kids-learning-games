@@ -32,6 +32,7 @@ import {
 } from '../../quiz/challenges';
 import { PackOptionsService } from '../../quiz/pack-options.service';
 import { WalkSprite } from '../../components/walk-sprite/walk-sprite';
+import { WalkerSnow } from '../../components/walker-snow/walker-snow';
 import {
   Direction,
   Point,
@@ -47,6 +48,14 @@ import {
   poseOfBouncer,
   stepBouncer,
 } from '../../explore/bouncer';
+import {
+  FootSnowPuff,
+  SnowClump,
+  SnowFootprint,
+  WalkerSnowState,
+  createWalkerSnowState,
+  stepWalkerSnow,
+} from '../../explore/walker-snow';
 import {
   PlacedProp,
   cssUrl,
@@ -140,7 +149,7 @@ interface RegionView {
 @Component({
   selector: 'app-map-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [WalkSprite],
+  imports: [WalkSprite, WalkerSnow],
   templateUrl: './map.page.html',
   styleUrl: './map.page.scss',
 })
@@ -182,6 +191,23 @@ export class MapPage {
   private bouncerStates: BouncerState[] = [];
   private bouncerFrame: number | null = null;
   private lastBouncerAt = 0;
+
+  /** Rendered width of the walking character on the map; height follows its sprite aspect ratio. */
+  readonly walkerSize = 110;
+  readonly walkerHeight = computed(() => {
+    const sheet = (this.character().walk ?? this.character()).sheet;
+    if (!sheet.cellWidth) return this.walkerSize;
+    return Math.round((this.walkerSize * sheet.cellHeight) / sheet.cellWidth);
+  });
+
+  /** Interactive snow accumulating on the character while idle and kicking up around her boots. */
+  readonly snowActive = computed(() => this.themeService.theme().ambient === 'snow');
+  readonly snowClumps = signal<SnowClump[]>([]);
+  readonly footPuffs = signal<FootSnowPuff[]>([]);
+  readonly footprints = signal<SnowFootprint[]>([]);
+  private snowState: WalkerSnowState = createWalkerSnowState();
+  private snowFrame: number | null = null;
+  private lastSnowAt = 0;
 
   // Deliberately not `required`: the render callback reads it before Angular
   // has necessarily resolved it, and a required query throws rather than
@@ -366,6 +392,7 @@ export class MapPage {
     inject(DestroyRef).onDestroy(() => {
       this.stopWalking();
       this.stopBouncers();
+      this.stopWalkerSnow();
     });
     this.rollMissingExtras();
 
@@ -376,6 +403,17 @@ export class MapPage {
         this.stopBouncers();
         if (cfg && !this.prefersReducedMotion()) {
           this.startBouncers(cfg.count);
+        }
+      });
+    });
+
+    // Start or stop interactive snow accumulation and foot puffs in snowy themes.
+    effect(() => {
+      const active = this.snowActive();
+      untracked(() => {
+        this.stopWalkerSnow();
+        if (active && !this.prefersReducedMotion()) {
+          this.startWalkerSnow();
         }
       });
     });
@@ -548,6 +586,37 @@ export class MapPage {
     this.bouncerFrame = null;
     this.bouncerStates = [];
     this.bouncerPoses.set([]);
+  }
+
+  private startWalkerSnow(): void {
+    if (typeof requestAnimationFrame === 'undefined') return;
+    this.snowState = createWalkerSnowState();
+    this.lastSnowAt = performance.now();
+    this.snowFrame = requestAnimationFrame((now) => this.tickWalkerSnow(now));
+  }
+
+  private tickWalkerSnow(now: number): void {
+    const dt = Math.min((now - this.lastSnowAt) / 1000, 0.1);
+    this.lastSnowAt = now;
+    this.snowState = stepWalkerSnow(this.snowState, {
+      position: this.position(),
+      moving: this.moving(),
+      walkerHeight: this.walkerHeight(),
+      dt,
+    });
+    this.snowClumps.set(this.snowState.clumps);
+    this.footPuffs.set(this.snowState.footPuffs);
+    this.footprints.set(this.snowState.footprints);
+    this.snowFrame = requestAnimationFrame((next) => this.tickWalkerSnow(next));
+  }
+
+  private stopWalkerSnow(): void {
+    if (this.snowFrame !== null) cancelAnimationFrame(this.snowFrame);
+    this.snowFrame = null;
+    this.snowState = createWalkerSnowState();
+    this.snowClumps.set([]);
+    this.footPuffs.set([]);
+    this.footprints.set([]);
   }
 
   /** Standing on a spot opens it; standing on grass just stops. */

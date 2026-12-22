@@ -229,12 +229,18 @@
         }
       }
 
+      <app-walker-snow
+        [clumps]="snowClumps()"
+        [footPuffs]="footPuffs()"
+        [footprints]="footprints()"
+      />
+
       <app-walk-sprite
         class="walker"
         [character]="character()"
         [direction]="facing()"
         [moving]="moving()"
-        [size]="110"
+        [size]="walkerSize"
         [style.left.px]="position().x"
         [style.top.px]="position().y"
       />
