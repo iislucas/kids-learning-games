@@ -7,8 +7,12 @@ import {
 } from '@angular/core';
 import { TrailZone } from '../../adventure/curriculum';
 import {
+  TrailCritter,
+  TrailProp,
   TrailStageState,
   WorldCreature,
+  biomeForChunk,
+  chunkIndexForX,
 } from '../../adventure/trail-physics';
 import { assetUrl } from '../../media/default-pack';
 import { CharacterDef } from '../../media/media.types';
@@ -20,9 +24,10 @@ export type StageMood = 'exploring' | 'puzzle' | 'celebrating' | 'frowning';
  * The tall, interactive side-scrolling platformer viewport for Mountain Trail
  * Adventure.
  *
- * Claims most of the screen while exploring (so kids have generous vertical
- * space to jump across stepping ledges and over creatures), then smoothly
- * zooms in to frame the player and creature face-to-face during a riddle.
+ * Streams illustrated storybook scenery props, floating sky critters, stepping
+ * ledges, sparkles, and wandering creatures as the player runs left or right,
+ * then smoothly zooms in to frame the player and creature face-to-face during
+ * a riddle.
  */
 @Component({
   selector: 'app-trail-stage',
@@ -44,6 +49,12 @@ export type StageMood = 'exploring' | 'puzzle' | 'celebrating' | 'frowning';
     >
       @if (banner(); as text) {
         <div class="trail-banner" role="status">{{ text }}</div>
+      }
+
+      @if (!zoomed() && !banner() && nextWaitingHint() !== 'left') {
+        <div class="biome-pill" aria-hidden="true">
+          {{ french() ? currentBiome().nameFr : currentBiome().name }}
+        </div>
       }
 
       @if (!zoomed() && nextWaitingHint(); as hint) {
@@ -89,7 +100,21 @@ export type StageMood = 'exploring' | 'puzzle' | 'celebrating' | 'frowning';
           [style.transform]="'translateX(' + nearOffset() + 'px)'"
         ></div>
 
-        <!-- Cozy trailhead wooden post near x = -55 -->
+        <!-- Illustrated biome scenery props streaming along the trail -->
+        @for (prop of visibleProps(); track prop.id) {
+          <img
+            class="scenery-prop"
+            [class.scenery-prop--back]="prop.depth === 'back'"
+            [class.scenery-prop--flip]="prop.flipped"
+            aria-hidden="true"
+            alt=""
+            [src]="img(prop.file)"
+            [style.left]="'calc(50% + ' + prop.screenPx + 'px)'"
+            [style.height.px]="prop.height"
+          />
+        }
+
+        <!-- Cozy trailhead cottage near x = -62 -->
         @if (trailheadVisible()) {
           <div
             class="trailhead"
@@ -98,6 +123,18 @@ export type StageMood = 'exploring' | 'puzzle' | 'celebrating' | 'frowning';
           >
             🏡
           </div>
+        }
+
+        <!-- Drifting ambient butterflies, bees, and birds in the sky -->
+        @for (cr of visibleCritters(); track cr.id) {
+          <span
+            class="sky-critter"
+            [class.sky-critter--left]="cr.facing === 'left'"
+            aria-hidden="true"
+            [style.left]="'calc(50% + ' + cr.screenPx + 'px)'"
+            [style.bottom.px]="cr.y"
+            >{{ cr.emoji }}</span
+          >
         }
 
         <!-- Multi-tier stepping-stone ledges -->
@@ -122,11 +159,12 @@ export type StageMood = 'exploring' | 'puzzle' | 'celebrating' | 'frowning';
           >
         }
 
-        <!-- Persistent creatures along the trail (walk past or jump over them!) -->
+        <!-- Living wandering creatures along the trail (walk past or jump over them!) -->
         @for (c of visibleCreatures(); track c.uid) {
           <div
             class="creature"
             [class.creature--active]="c.status === 'active'"
+            [class.creature--walking]="c.walkDir !== 0 && c.status !== 'active'"
             [class.creature--happy]="
               c.status === 'active' && mood() === 'celebrating'
             "
@@ -135,7 +173,6 @@ export type StageMood = 'exploring' | 'puzzle' | 'celebrating' | 'frowning';
               c.status === 'missed'
             "
             [class.creature--solved]="c.status === 'solved'"
-            [class.creature--face-right]="c.facing === 'right'"
             [style.left]="'calc(50% + ' + c.screenPx + 'px)'"
           >
             @if (c.status === 'waiting') {
@@ -159,11 +196,16 @@ export type StageMood = 'exploring' | 'puzzle' | 'celebrating' | 'frowning';
               </span>
             }
 
-            <img
-              class="creature__sprite"
-              [src]="img(c.encounter.creature.file)"
-              [alt]="c.encounter.creature.name + ', ' + c.encounter.creature.title"
-            />
+            <span
+              class="creature__flip"
+              [class.creature__flip--right]="c.facing === 'right'"
+            >
+              <img
+                class="creature__sprite"
+                [src]="img(c.encounter.creature.file)"
+                [alt]="c.encounter.creature.name + ', ' + c.encounter.creature.title"
+              />
+            </span>
           </div>
         }
 
@@ -272,19 +314,30 @@ export type StageMood = 'exploring' | 'puzzle' | 'celebrating' | 'frowning';
       white-space: nowrap;
     }
 
+    .biome-pill,
     .ahead-hint {
       position: absolute;
       top: 10px;
-      right: 10px;
       z-index: 12;
       padding: 4px 10px;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.86);
       font-weight: 800;
-      font-size: 0.78rem;
       color: var(--ink);
-      box-shadow: 0 2px 6px rgba(31, 42, 61, 0.14);
       pointer-events: none;
+    }
+
+    .biome-pill {
+      left: 10px;
+      background: rgba(255, 255, 255, 0.78);
+      font-size: 0.74rem;
+      box-shadow: 0 2px 6px rgba(31, 42, 61, 0.12);
+    }
+
+    .ahead-hint {
+      right: 10px;
+      background: rgba(255, 255, 255, 0.86);
+      font-size: 0.78rem;
+      box-shadow: 0 2px 6px rgba(31, 42, 61, 0.14);
     }
 
     .ahead-hint--left {
@@ -347,15 +400,51 @@ export type StageMood = 'exploring' | 'puzzle' | 'celebrating' | 'frowning';
       background-size: 360px 92px;
     }
 
-    .trailhead {
+    .scenery-prop,
+    .trailhead,
+    .sky-critter {
       position: absolute;
+      pointer-events: none;
+    }
+
+    .scenery-prop {
+      bottom: 35px;
+      width: auto;
+      transform: translateX(-50%);
+      z-index: 2;
+      filter: drop-shadow(0 3px 3px rgba(44, 36, 64, 0.16));
+    }
+
+    .scenery-prop--back {
+      bottom: 41px;
+      z-index: 1;
+      opacity: 0.92;
+    }
+
+    .scenery-prop--flip {
+      transform: translateX(-50%) scaleX(-1);
+    }
+
+    .trailhead {
       bottom: 34px;
       transform: translateX(-50%);
       font-size: 2.1rem;
       line-height: 1;
       z-index: 2;
-      pointer-events: none;
       filter: drop-shadow(0 3px 2px rgba(44, 36, 64, 0.2));
+    }
+
+    .sky-critter {
+      transform: translate(-50%, 0);
+      font-size: 1.05rem;
+      line-height: 1;
+      z-index: 3;
+      opacity: 0.9;
+      filter: drop-shadow(0 2px 2px rgba(44, 36, 64, 0.16));
+    }
+
+    .sky-critter--left {
+      transform: translate(-50%, 0) scaleX(-1);
     }
 
     .trail-ground {
@@ -430,6 +519,14 @@ export type StageMood = 'exploring' | 'puzzle' | 'celebrating' | 'frowning';
       pointer-events: none;
     }
 
+    .creature__flip {
+      display: block;
+    }
+
+    .creature__flip--right {
+      transform: scaleX(-1);
+    }
+
     .creature__sprite {
       height: 86px;
       width: auto;
@@ -438,8 +535,8 @@ export type StageMood = 'exploring' | 'puzzle' | 'celebrating' | 'frowning';
       animation: creatureBob 2s ease-in-out infinite;
     }
 
-    .creature--face-right .creature__sprite {
-      transform: scaleX(-1);
+    .creature--walking .creature__sprite {
+      animation: creatureWalk 0.44s ease-in-out infinite;
     }
 
     .creature--happy .creature__sprite {
@@ -451,13 +548,27 @@ export type StageMood = 'exploring' | 'puzzle' | 'celebrating' | 'frowning';
       filter: saturate(0.84) drop-shadow(0 3px 2px rgba(44, 36, 64, 0.2));
     }
 
-    .creature--solved .creature__sprite {
+    .creature--frown.creature--walking .creature__sprite {
+      animation: creatureWalk 0.56s ease-in-out infinite;
+    }
+
+    .creature--solved:not(.creature--walking) .creature__sprite {
       animation: creatureBob 2.6s ease-in-out infinite;
     }
 
     @keyframes creatureBob {
       50% {
         transform: translateY(-4px);
+      }
+    }
+
+    @keyframes creatureWalk {
+      0%,
+      100% {
+        transform: translateY(0) rotate(-2.5deg);
+      }
+      50% {
+        transform: translateY(-7px) rotate(2.5deg);
       }
     }
 
@@ -516,6 +627,10 @@ export class TrailStage {
   readonly nearOffset = computed(() => -(((this.stage().cameraX * 0.42) % 360 + 360) % 360));
   readonly groundOffset = computed(() => -(((this.stage().cameraX) % 64 + 64) % 64));
 
+  readonly currentBiome = computed(() =>
+    biomeForChunk(chunkIndexForX(this.stage().playerX)),
+  );
+
   readonly heroOffset = computed(
     () => Math.round((this.stage().playerX - this.stage().cameraX) * 10) / 10,
   );
@@ -528,6 +643,24 @@ export class TrailStage {
   readonly playerScaleX = computed(() => {
     const sy = this.stage().squashY;
     return Math.round((2 - sy) * 100) / 100;
+  });
+
+  readonly visibleProps = computed(() => {
+    const cam = this.stage().cameraX;
+    return this.stage()
+      .props.map((p: TrailProp) => ({ ...p, screenPx: Math.round(p.x - cam) }))
+      .filter((p) => p.screenPx > -420 && p.screenPx < 420);
+  });
+
+  readonly visibleCritters = computed(() => {
+    const cam = this.stage().cameraX;
+    return this.stage()
+      .critters.map((cr: TrailCritter) => ({
+        ...cr,
+        screenPx: Math.round(cr.x - cam),
+        y: Math.round(cr.y),
+      }))
+      .filter((cr) => cr.screenPx > -380 && cr.screenPx < 380);
   });
 
   readonly visiblePlatforms = computed(() => {
@@ -555,15 +688,24 @@ export class TrailStage {
       .filter((c) => c.screenPx > -380 && c.screenPx < 380);
   });
 
-  /** Gently points toward the nearest waiting creature if it's currently off-screen. */
+  /**
+   * Gently points toward the nearest off-screen waiting friend (preferring the
+   * direction the player is facing) only when no waiting friend is already in view.
+   */
   readonly nextWaitingHint = computed<'left' | 'right' | null>(() => {
-    const cam = this.stage().cameraX;
-    const waiting = this.stage().creatures.find((c) => c.status === 'waiting');
-    if (!waiting) return null;
-    const dx = waiting.x - cam;
-    if (dx > 185) return 'right';
-    if (dx < -185) return 'left';
-    return null;
+    const s = this.stage();
+    const cam = s.cameraX;
+    const waiting = s.creatures.filter((c) => c.status === 'waiting');
+    if (waiting.length === 0) return null;
+    if (waiting.some((c) => Math.abs(c.x - cam) <= 185)) return null;
+
+    const facingRight = s.facing === 'e';
+    const inFront = waiting.filter((c) => (facingRight ? c.x > cam : c.x < cam));
+    const pool = inFront.length > 0 ? inFront : waiting;
+    const nearest = pool.reduce((best, c) =>
+      Math.abs(c.x - cam) < Math.abs(best.x - cam) ? c : best,
+    );
+    return nearest.x > cam ? 'right' : 'left';
   });
 
   img(file: string): string {

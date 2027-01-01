@@ -228,6 +228,7 @@ export function pickNextEncounter(
   rng: Rng,
   selectionForPack: (pack: QuestionPack) => PackSelection = defaultSelection,
   lang?: AppLanguage,
+  excludeCreatureIds?: readonly string[],
 ): PlannedEncounter | null {
   const tier = clampTier(history.tier);
   const candidates: { creature: CreatureDef; pack: QuestionPack; level: number }[] = [];
@@ -257,13 +258,30 @@ export function pickNextEncounter(
 
   if (candidates.length === 0) return null;
 
-  // Avoid immediate repeats when other creatures are available.
+  // Prefer characters not already standing nearby on the trail so a roaming
+  // child encounters a lively mix of all six friends.
+  let pool = candidates;
+  if (excludeCreatureIds && excludeCreatureIds.length > 0 && candidates.length > 1) {
+    const excluded = new Set(excludeCreatureIds);
+    const distinct = candidates.filter((c) => !excluded.has(c.creature.id));
+    if (distinct.length > 0) {
+      pool = distinct;
+    } else {
+      // If every enabled creature is already somewhere on the trail, at least
+      // avoid duplicating the most recently spawned neighbor.
+      const lastExcluded = excludeCreatureIds[excludeCreatureIds.length - 1];
+      const notLast = candidates.filter((c) => c.creature.id !== lastExcluded);
+      if (notLast.length > 0) pool = notLast;
+    }
+  }
+
+  // Avoid immediate repeats from encounter history when other choices remain.
   const lastId = history.recentCreatureIds[history.recentCreatureIds.length - 1];
   const prevId = history.recentCreatureIds[history.recentCreatureIds.length - 2];
-  let pool =
-    candidates.length > 1
-      ? candidates.filter((c) => c.creature.id !== lastId)
-      : candidates;
+  if (pool.length > 1 && lastId) {
+    const withoutLast = pool.filter((c) => c.creature.id !== lastId);
+    if (withoutLast.length > 0) pool = withoutLast;
+  }
   if (pool.length > 2 && prevId) {
     const fresher = pool.filter((c) => c.creature.id !== prevId);
     if (fresher.length > 0) pool = fresher;

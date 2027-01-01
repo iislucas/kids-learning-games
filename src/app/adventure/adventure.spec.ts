@@ -19,8 +19,11 @@ import {
   trailSuggestion,
 } from './curriculum';
 import {
-  TRAIL_MIN_X,
+  CHUNK_WIDTH,
+  TRAIL_BIOMES,
+  biomeForChunk,
   createTrailStage,
+  ensureWorldChunks,
   markCreatureMissed,
   markCreatureSolved,
   spawnNextCreatureAhead,
@@ -120,22 +123,49 @@ describe('adventure creatures and Mountain Trail curriculum', () => {
   });
 });
 
-describe('adventure free-roaming platform trail physics', () => {
-  const sampleEncounter = () => pickNextEncounter(emptyAdventureHistory(), new Rng(9))!;
+describe('adventure auto-generating living platform world', () => {
+  const makeSupplier = (seed = 9) => {
+    const rng = new Rng(seed);
+    const history = emptyAdventureHistory();
+    return (exclude: readonly string[]) =>
+      pickNextEncounter(history, rng, defaultSelection, 'en', exclude);
+  };
 
-  it('moves freely left and right while clamping at the left trail edge', () => {
-    let stage = createTrailStage(sampleEncounter(), () => 0.4);
-    stage = stepTrailStage(stage, { moveDir: 1, encounterLocked: false, dt: 0.05 }).state;
-    expect(stage.playerX).toBeGreaterThan(0);
-    expect(stage.facing).toBe('e');
-    expect(stage.moving).toBe(true);
+  it('commits every biome scenery prop WebP under public/ and loops biomes cleanly', () => {
+    expect(TRAIL_BIOMES.length).toBe(6);
+    for (const biome of TRAIL_BIOMES) {
+      expect(biome.props.length).toBeGreaterThanOrEqual(5);
+      for (const prop of biome.props) {
+        expect(existsSync(`public/${prop.file}`), `missing ${prop.file}`).toBe(true);
+      }
+    }
+    // Biomes loop smoothly in both positive and negative chunk directions.
+    expect(biomeForChunk(0).id).toBe(biomeForChunk(12).id);
+    expect(biomeForChunk(-1).id).toBe(biomeForChunk(11).id);
+  });
 
-    // Walk left past 0 -> faces west and clamps cleanly at TRAIL_MIN_X.
-    for (let i = 0; i < 40; i++) {
-      stage = stepTrailStage(stage, { moveDir: -1, encounterLocked: false, dt: 0.05 }).state;
+  it('auto-generates chunks with varied characters in both left and right directions', () => {
+    const supply = makeSupplier(12);
+    let stage = createTrailStage(supply, () => 0.4);
+
+    // Pre-populated with multiple distinct characters right away (ahead and behind!).
+    expect(stage.creatures.length).toBeGreaterThanOrEqual(5);
+    const uniqueSpecies = new Set(stage.creatures.map((c) => c.encounter.creature.id));
+    expect(uniqueSpecies.size).toBeGreaterThanOrEqual(4);
+    expect(stage.props.length).toBeGreaterThan(0);
+    expect(stage.critters.length).toBeGreaterThan(0);
+
+    // Walk left past x=0 -> streams fresh negative chunks seamlessly without hitting a wall!
+    for (let i = 0; i < 60; i++) {
+      const res = stepTrailStage(stage, { moveDir: -1, encounterLocked: false, dt: 0.05 });
+      stage = ensureWorldChunks(res.state, supply, () => 0.4);
+      if (res.triggeredCreature) {
+        stage = markCreatureSolved(stage, res.triggeredCreature.uid, '⭐');
+      }
     }
     expect(stage.facing).toBe('w');
-    expect(stage.playerX).toBe(TRAIL_MIN_X);
+    expect(stage.playerX).toBeLessThan(-400);
+    expect(Math.min(...stage.populatedChunks)).toBeLessThanOrEqual(-3);
   });
 
   it('supports jumping anytime including a mid-air double jump and lands cleanly', () => {
@@ -162,14 +192,69 @@ describe('adventure free-roaming platform trail physics', () => {
     expect(stage.jumpsRemaining).toBe(2);
   });
 
+  it('lets creatures walk around their patrol area and freezes them during zoomed encounters', () => {
+    const supply = makeSupplier(33);
+    let stage = createTrailStage(supply, () => 0.35);
+    const initialPositions = new Map(stage.creatures.map((c) => [c.uid, c.x]));
+
+    // Advance time while player stands still — creatures actively wander within bounds!
+    for (let i = 0; i < 40; i++) {
+      stage = stepTrailStage(stage, { moveDir: 0, encounterLocked: false, dt: 0.05 }).state;
+    }
+    let movedCount = 0;
+    for (const c of stage.creatures) {
+      expect(c.x).toBeGreaterThanOrEqual(c.patrolMinX);
+      expect(c.x).toBeLessThanOrEqual(c.patrolMaxX);
+      if (Math.abs(c.x - (initialPositions.get(c.uid) ?? c.x)) > 5) {
+        movedCount++;
+      }
+    }
+    expect(movedCount).toBeGreaterThanOrEqual(3);
+
+    // When encounterLocked is true, creatures pause cleanly in place.
+    const lockedSnapshot = new Map(stage.creatures.map((c) => [c.uid, c.x]));
+    stage = stepTrailStage(stage, { moveDir: 0, encounterLocked: true, dt: 0.05 }).state;
+    for (const c of stage.creatures) {
+      expect(c.x).toBe(lockedSnapshot.get(c.uid));
+    }
+  });
+
+  it('streams fresh world and new characters forever even when running right past creatures', () => {
+    const supply = makeSupplier(77);
+    let stage = createTrailStage(supply, () => 0.45);
+    const seenSpecies = new Set<string>();
+
+    // Run 3,500+ px right, jumping frequently and clearing encounters as we go.
+    for (let i = 0; i < 320; i++) {
+      if (i % 12 === 0) stage = triggerJump(stage);
+      const res = stepTrailStage(stage, { moveDir: 1, encounterLocked: false, dt: 0.05 });
+      stage = ensureWorldChunks(res.state, supply, () => 0.45);
+      for (const c of stage.creatures) seenSpecies.add(c.encounter.creature.id);
+      if (res.triggeredCreature) {
+        stage = markCreatureSolved(stage, res.triggeredCreature.uid, '🍓');
+      }
+    }
+
+    expect(stage.playerX).toBeGreaterThan(CHUNK_WIDTH * 6);
+    // Met all 6 different storybook characters along the journey!
+    expect(seenSpecies.size).toBe(6);
+    // World stays bounded by chunk pruning rather than leaking memory.
+    expect(stage.populatedChunks.length).toBeLessThanOrEqual(11);
+    expect(stage.creatures.length).toBeLessThanOrEqual(11);
+    // Always has waiting friends ahead!
+    expect(
+      stage.creatures.some((c) => c.status === 'waiting' && c.x > stage.playerX),
+    ).toBe(true);
+  });
+
   it('triggers encounter on proximity and keeps solved/missed creatures on the trail to walk past', () => {
-    const first = sampleEncounter();
+    const first = pickNextEncounter(emptyAdventureHistory(), new Rng(9))!;
     const second = pickNextEncounter(emptyAdventureHistory(), new Rng(99))!;
     let stage = createTrailStage(first, () => 0.4);
 
     // Walk right until the waiting creature triggers.
     let hit = null;
-    for (let i = 0; i < 50 && !hit; i++) {
+    for (let i = 0; i < 60 && !hit; i++) {
       const res = stepTrailStage(stage, { moveDir: 1, encounterLocked: false, dt: 0.05 });
       stage = res.state;
       hit = res.triggeredCreature;
@@ -177,7 +262,7 @@ describe('adventure free-roaming platform trail physics', () => {
     expect(hit).not.toBeNull();
     expect(hit!.status).toBe('active');
 
-    // Mark solved and spawn the next creature ahead -> old creature stays on the trail!
+    // Mark solved and spawn another creature ahead -> old creature stays on the trail!
     stage = markCreatureSolved(stage, hit!.uid, '🍓');
     stage = spawnNextCreatureAhead(stage, second, () => 0.4);
     expect(stage.creatures).toHaveLength(2);
@@ -190,7 +275,7 @@ describe('adventure free-roaming platform trail physics', () => {
       stage = res.state;
       expect(res.triggeredCreature).toBeNull();
     }
-    expect(stage.playerX).toBeGreaterThan(stage.creatures[0].x + 40);
+    expect(stage.playerX).toBeGreaterThan(stage.creatures[0].x + 30);
 
     // A missed creature shuffles slightly away and remains persistently on the trail.
     const secondUid = stage.creatures[1].uid;

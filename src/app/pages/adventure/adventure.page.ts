@@ -29,10 +29,10 @@ import {
   TrailStageState,
   WorldCreature,
   createTrailStage,
+  ensureWorldChunks,
   markCreatureMissed,
   markCreatureSolved,
   refreshWaitingCreature,
-  spawnNextCreatureAhead,
   stepTrailStage,
   triggerJump,
 } from '../../adventure/trail-physics';
@@ -268,8 +268,7 @@ export class AdventurePage {
     this.resetPuzzleTracking();
     this.mood.set('exploring');
 
-    const first = this.adventure.nextEncounter();
-    this.stage.set(createTrailStage(first));
+    this.stage.set(createTrailStage((exclude) => this.adventure.nextEncounter(exclude)));
     this.ensureLoop();
   }
 
@@ -295,7 +294,9 @@ export class AdventurePage {
         encounterLocked: false,
         dt: 0.28,
       });
-      this.stage.set(res.state);
+      this.stage.set(
+        ensureWorldChunks(res.state, (exclude) => this.adventure.nextEncounter(exclude)),
+      );
       if (res.triggeredCreature) this.enterEncounter(res.triggeredCreature);
       return;
     }
@@ -406,23 +407,29 @@ export class AdventurePage {
   }
 
   private refreshTrailDifficulty(): void {
-    const fresh = this.adventure.nextEncounter();
-    if (!fresh) return;
+    const supply = (exclude: readonly string[]) => this.adventure.nextEncounter(exclude);
     if (this.mood() === 'puzzle' && this.activeCreature()) {
+      const fresh = supply([]);
+      if (!fresh) return;
       const uid = this.activeCreature()!.uid;
-      this.stage.update((s) => ({
-        ...s,
-        creatures: s.creatures.map((c) =>
-          c.uid === uid ? { ...c, encounter: fresh } : c,
+      this.stage.update((s) =>
+        refreshWaitingCreature(
+          {
+            ...s,
+            creatures: s.creatures.map((c) =>
+              c.uid === uid ? { ...c, encounter: fresh } : c,
+            ),
+          },
+          supply,
         ),
-      }));
+      );
       this.activeCreature.set(
         this.stage().creatures.find((c) => c.uid === uid) ?? null,
       );
       this.resetPuzzleTracking();
       return;
     }
-    this.stage.update((s) => refreshWaitingCreature(s, fresh));
+    this.stage.update((s) => refreshWaitingCreature(s, supply));
   }
 
   private enterEncounter(creature: WorldCreature): void {
@@ -531,15 +538,14 @@ export class AdventurePage {
     const gift = this.wonTreasure()?.emoji;
 
     if (creature) {
-      this.stage.update((s) =>
-        wasWin
+      this.stage.update((s) => {
+        const updated = wasWin
           ? markCreatureSolved(s, creature.uid, gift)
-          : markCreatureMissed(s, creature.uid),
-      );
-      const upcoming = this.adventure.nextEncounter();
-      if (upcoming) {
-        this.stage.update((s) => spawnNextCreatureAhead(s, upcoming));
-      }
+          : markCreatureMissed(s, creature.uid);
+        return ensureWorldChunks(updated, (exclude) =>
+          this.adventure.nextEncounter(exclude),
+        );
+      });
     }
 
     this.activeCreature.set(null);
@@ -592,7 +598,12 @@ export class AdventurePage {
       encounterLocked: locked,
       dt,
     });
-    this.stage.set(result.state);
+    const nextState = locked
+      ? result.state
+      : ensureWorldChunks(result.state, (exclude) =>
+          this.adventure.nextEncounter(exclude),
+        );
+    this.stage.set(nextState);
 
     if (result.sparkleJustPicked) {
       this.audio.play('tap');
@@ -602,7 +613,7 @@ export class AdventurePage {
       this.enterEncounter(result.triggeredCreature);
     }
 
-    const s = result.state;
+    const s = nextState;
     const anySulking = s.creatures.some(
       (c) => c.status === 'missed' && c.sulkTargetX !== undefined,
     );
@@ -613,6 +624,7 @@ export class AdventurePage {
     const cameraSettling = Math.abs(s.cameraX - targetCam) > 0.6;
 
     const keepRunning =
+      (!this.zoomed() && !this.prefersReducedMotion()) ||
       moveDir !== 0 ||
       s.playerY > 0.5 ||
       Math.abs(s.playerVy) > 1 ||

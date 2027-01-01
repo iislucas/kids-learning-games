@@ -67,12 +67,13 @@ export class AdventureService {
   }
 
   /** Generates the next creature encounter for the current tier and language. */
-  nextEncounter(): PlannedEncounter | null {
+  nextEncounter(excludeCreatureIds?: readonly string[]): PlannedEncounter | null {
     return pickNextEncounter(
       this.state(),
       new Rng(),
       (pack) => this.packOptions.selectionFor(pack),
       this.lang.language(),
+      excludeCreatureIds,
     );
   }
 
