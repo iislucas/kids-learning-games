@@ -17,9 +17,11 @@ import {
   trailSuggestion,
 } from './curriculum';
 import {
-  STRETCH_DISTANCE,
+  TRAIL_MIN_X,
   createTrailStage,
-  startNextStretch,
+  markCreatureMissed,
+  markCreatureSolved,
+  spawnNextCreatureAhead,
   stepTrailStage,
   triggerJump,
 } from './trail-physics';
@@ -102,33 +104,87 @@ describe('adventure creatures and Mountain Trail curriculum', () => {
   });
 });
 
-describe('adventure side-scrolling trail physics', () => {
-  it('walks forward along the stretch and signals creature arrival', () => {
-    let stage = startNextStretch(createTrailStage(() => 0.4), () => 0.4);
-    expect(stage.walking).toBe(true);
-    let arrived = false;
-    for (let i = 0; i < 60 && !arrived; i++) {
-      const res = stepTrailStage(stage, 0.05);
-      stage = res.state;
-      arrived = res.reachedCreature;
+describe('adventure free-roaming platform trail physics', () => {
+  const sampleEncounter = () => pickNextEncounter(emptyAdventureHistory(), new Rng(9))!;
+
+  it('moves freely left and right while clamping at the left trail edge', () => {
+    let stage = createTrailStage(sampleEncounter(), () => 0.4);
+    stage = stepTrailStage(stage, { moveDir: 1, encounterLocked: false, dt: 0.05 }).state;
+    expect(stage.playerX).toBeGreaterThan(0);
+    expect(stage.facing).toBe('e');
+    expect(stage.moving).toBe(true);
+
+    // Walk left past 0 -> faces west and clamps cleanly at TRAIL_MIN_X.
+    for (let i = 0; i < 40; i++) {
+      stage = stepTrailStage(stage, { moveDir: -1, encounterLocked: false, dt: 0.05 }).state;
     }
-    expect(arrived).toBe(true);
-    expect(stage.walking).toBe(false);
-    expect(stage.worldX).toBe(STRETCH_DISTANCE);
+    expect(stage.facing).toBe('w');
+    expect(stage.playerX).toBe(TRAIL_MIN_X);
   });
 
-  it('jumps in a smooth arc and lands back on the ground', () => {
-    let stage = createTrailStage(() => 0.5);
+  it('supports jumping anytime including a mid-air double jump and lands cleanly', () => {
+    let stage = createTrailStage(null, () => 0.5);
     stage = triggerJump(stage);
-    expect(stage.playerVy).toBeGreaterThan(300);
+    expect(stage.playerVy).toBeGreaterThan(400);
+    expect(stage.jumpsRemaining).toBe(1);
 
-    let maxHeight = 0;
-    for (let i = 0; i < 40; i++) {
-      stage = stepTrailStage(stage, 0.025).state;
-      if (stage.playerY > maxHeight) maxHeight = stage.playerY;
+    // Step upward briefly then fire a second mid-air flutter hop!
+    for (let i = 0; i < 6; i++) {
+      stage = stepTrailStage(stage, { moveDir: 0, encounterLocked: false, dt: 0.025 }).state;
     }
-    expect(maxHeight).toBeGreaterThan(45);
+    const heightBeforeDouble = stage.playerY;
+    stage = triggerJump(stage);
+    expect(stage.jumpsRemaining).toBe(0);
+
+    let peak = heightBeforeDouble;
+    for (let i = 0; i < 60; i++) {
+      stage = stepTrailStage(stage, { moveDir: 0, encounterLocked: false, dt: 0.025 }).state;
+      if (stage.playerY > peak) peak = stage.playerY;
+    }
+    expect(peak).toBeGreaterThan(heightBeforeDouble + 45);
     expect(stage.playerY).toBe(0);
-    expect(stage.playerVy).toBe(0);
+    expect(stage.jumpsRemaining).toBe(2);
+  });
+
+  it('triggers encounter on proximity and keeps solved/missed creatures on the trail to walk past', () => {
+    const first = sampleEncounter();
+    const second = pickNextEncounter(emptyAdventureHistory(), new Rng(99))!;
+    let stage = createTrailStage(first, () => 0.4);
+
+    // Walk right until the waiting creature triggers.
+    let hit = null;
+    for (let i = 0; i < 50 && !hit; i++) {
+      const res = stepTrailStage(stage, { moveDir: 1, encounterLocked: false, dt: 0.05 });
+      stage = res.state;
+      hit = res.triggeredCreature;
+    }
+    expect(hit).not.toBeNull();
+    expect(hit!.status).toBe('active');
+
+    // Mark solved and spawn the next creature ahead -> old creature stays on the trail!
+    stage = markCreatureSolved(stage, hit!.uid, '🍓');
+    stage = spawnNextCreatureAhead(stage, second, () => 0.4);
+    expect(stage.creatures).toHaveLength(2);
+    expect(stage.creatures[0].status).toBe('solved');
+    expect(stage.creatures[0].giftEmoji).toBe('🍓');
+
+    // Player walks right past the solved creature without re-triggering it!
+    for (let i = 0; i < 20; i++) {
+      const res = stepTrailStage(stage, { moveDir: 1, encounterLocked: false, dt: 0.05 });
+      stage = res.state;
+      expect(res.triggeredCreature).toBeNull();
+    }
+    expect(stage.playerX).toBeGreaterThan(stage.creatures[0].x + 40);
+
+    // A missed creature shuffles slightly away and remains persistently on the trail.
+    const secondUid = stage.creatures[1].uid;
+    const secondStartX = stage.creatures[1].x;
+    stage = markCreatureMissed(stage, secondUid);
+    for (let i = 0; i < 30; i++) {
+      stage = stepTrailStage(stage, { moveDir: 0, encounterLocked: false, dt: 0.05 }).state;
+    }
+    const missed = stage.creatures.find((c) => c.uid === secondUid)!;
+    expect(missed.status).toBe('missed');
+    expect(missed.x).toBeGreaterThan(secondStartX + 40);
   });
 });
