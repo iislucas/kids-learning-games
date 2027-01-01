@@ -8,6 +8,7 @@ import {
   isCorrect,
   questionKey,
   questionProblems,
+  spellKind,
 } from './game-kinds';
 import {
   ChoiceAnswer,
@@ -16,6 +17,7 @@ import {
   PackSelection,
   Question,
   QuestionPack,
+  SpellQuestion,
   availableLevels,
   defaultSelection,
   isLevelAvailable,
@@ -395,16 +397,33 @@ describe('game kinds', () => {
     minuteStep: 15,
   };
 
+  const spellQuestion: SpellQuestion = {
+    kind: 'spell',
+    instruction: 'Put the letters in order',
+    prompt: '🐱',
+    word: 'cat',
+    slots: [null, null, null],
+    tiles: ['t', 'c', 'a'],
+  };
+
   it('marks a choice by the button picked', () => {
     expect(isCorrect(question, pick(1))).toBe(true);
     expect(isCorrect(question, pick(0))).toBe(false);
     expect(isCorrect(question, { kind: 'clock', hours: 3, minutes: 30 })).toBe(false);
+    expect(isCorrect(question, { kind: 'spell', word: 'cat' })).toBe(false);
   });
 
   it('marks a clock answer by matching hours and minutes', () => {
     expect(isCorrect(clockQuestion, { kind: 'clock', hours: 3, minutes: 30 })).toBe(true);
     expect(isCorrect(clockQuestion, { kind: 'clock', hours: 3, minutes: 15 })).toBe(false);
     expect(isCorrect(clockQuestion, pick(0))).toBe(false);
+  });
+
+  it('marks a spell answer case-insensitively against the target word', () => {
+    expect(isCorrect(spellQuestion, { kind: 'spell', word: 'cat' })).toBe(true);
+    expect(isCorrect(spellQuestion, { kind: 'spell', word: 'CAT' })).toBe(true);
+    expect(isCorrect(spellQuestion, { kind: 'spell', word: 'cta' })).toBe(false);
+    expect(isCorrect(spellQuestion, pick(0))).toBe(false);
   });
 
   it('includes the right answer in the key, so a fixed prompt still varies', () => {
@@ -415,6 +434,8 @@ describe('game kinds', () => {
       target: { hours: 4, minutes: 30 },
     };
     expect(questionKey(clockQuestion)).not.toBe(questionKey(otherClock));
+    const otherSpell: SpellQuestion = { ...spellQuestion, word: 'dog', tiles: ['g', 'd', 'o'] };
+    expect(questionKey(spellQuestion)).not.toBe(questionKey(otherSpell));
   });
 
   it('finds what is wrong with a malformed question', () => {
@@ -430,11 +451,20 @@ describe('game kinds', () => {
     expect(
       questionProblems({ ...clockQuestion, target: { hours: 3, minutes: 20 } }),
     ).toHaveLength(1);
+
+    expect(questionProblems(spellQuestion)).toEqual([]);
+    expect(
+      questionProblems({ ...spellQuestion, slots: ['c', 'a', 't'] }),
+    ).toContain('spell question has no blank slots to fill');
+    expect(
+      questionProblems({ ...spellQuestion, tiles: ['x', 'y', 'z'] }),
+    ).toContain('tiles cannot build "cat"');
   });
 
   it('has something to say before every retry', () => {
     expect(choiceKind.retryHint.length).toBeGreaterThan(0);
     expect(clockKind.retryHint.length).toBeGreaterThan(0);
+    expect(spellKind.retryHint.length).toBeGreaterThan(0);
   });
 });
 
@@ -527,6 +557,49 @@ describe('question packs', () => {
     expect(instructions.has('Quelle heure est-il\u00a0?')).toBe(true);
     expect(instructions.has('Set the clock to')).toBe(true);
     expect(instructions.has("Règle l'horloge sur")).toBe(true);
+  });
+
+  it('gives Word Play spoken alphabet, guided letter-picking, and unscrambling levels', () => {
+    const pack = findPack('english')!;
+    const rng = new Rng(101);
+    const selection = defaultSelection(pack);
+
+    // Level 1: alphabet starting letter ("C c") with spoken word + starting letter.
+    const alpha = pack.generate(1, rng, selection) as ChoiceQuestion;
+    expect(alpha.kind).toBe('choice');
+    expect(alpha.speech?.utterances.length).toBe(3);
+    expect(alpha.choices[alpha.correctIndex]).toMatch(/^[A-Z] [a-z]$/);
+
+    // Level 2: missing letter keeps masked prompt alongside picture and spells it aloud.
+    const missing = pack.generate(2, rng, selection) as ChoiceQuestion;
+    expect(missing.kind).toBe('choice');
+    expect(missing.prompt).toContain('_');
+    expect(missing.picture).toBeTruthy();
+    expect(missing.speech?.utterances.length).toBeGreaterThan(2);
+
+    // Level 3: guided Pick the letters (some fixed stepping stones + distractors).
+    const guided = pack.generate(3, rng, selection) as SpellQuestion;
+    expect(guided.kind).toBe('spell');
+    expect(guided.slots.some((slot) => slot !== null)).toBe(true);
+    expect(guided.slots.some((slot) => slot === null)).toBe(true);
+    expect(guided.tiles.length).toBeGreaterThan(
+      guided.slots.filter((slot) => slot === null).length,
+    );
+    expect(guided.speech?.utterances).toEqual([
+      guided.word,
+      ...guided.word.toUpperCase().split(''),
+    ]);
+
+    // Level 4: Build the word (all slots blank, exact letters scrambled).
+    const build = pack.generate(4, rng, selection) as SpellQuestion;
+    expect(build.kind).toBe('spell');
+    expect(build.slots.every((slot) => slot === null)).toBe(true);
+    expect(build.tiles.length).toBe(build.word.length);
+    expect(build.tiles.join('')).not.toBe(build.word);
+    expect(build.speech?.utterances).toEqual([
+      build.word,
+      ...build.word.toUpperCase().split(''),
+    ]);
   });
 });
 
@@ -800,6 +873,6 @@ describe('switching a whole category off', () => {
   it('keeps English rounds that do not use word sets', () => {
     const pack = findPack('english')!;
     const numbers = availableLevels(pack, { wordSets: [] }).map((l) => l.number);
-    expect(numbers).toEqual([3, 4]);
+    expect(numbers).toEqual([6, 7]);
   });
 });

@@ -251,6 +251,14 @@
               (answered)="answer($event)"
             />
           }
+          @case ('spell') {
+            <app-spell-answer
+              [question]="snap.question"
+              [answer]="snap.answer?.kind === 'spell' ? snap.answer : null"
+              [revealed]="snap.phase !== 'asking'"
+              (answered)="answer($event)"
+            />
+          }
         }
 
         <!-- Always takes its space, and is only shown once there is an answer,

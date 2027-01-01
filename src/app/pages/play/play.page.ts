@@ -12,6 +12,7 @@ import { AppPathPatterns, Views } from '../../app.config';
 import { RoutingService } from '../../routing/routing.service';
 import { withParam } from '../../routing/routing.utils';
 import { AudioService } from '../../core/audio.service';
+import { SpeechService } from '../../core/speech.service';
 import { Rng } from '../../core/rng';
 import { ProgressService } from '../../core/progress.service';
 import { Prize } from '../../core/prizes';
@@ -38,12 +39,15 @@ import { GameSetup } from '../../components/game-setup/game-setup';
 import { QuestionPrompt } from '../../components/question-prompt/question-prompt';
 import { ChoiceAnswers } from '../../components/choice-answers/choice-answers';
 import { ClockAnswerInput } from '../../components/clock-answer/clock-answer';
+import { SpellAnswerInput } from '../../components/spell-answer/spell-answer';
 
 /**
  * How long the result stays on screen before moving on. A wrong answer lingers
  * because there is an explanation to read before the question comes back.
  */
 const REVEAL_MS = { correct: 1500, wrong: 3200 };
+/** Short beat before auto-speaking a new question so it does not clash with tap audio. */
+const AUTO_SPEAK_DELAY_MS = 240;
 
 @Component({
   selector: 'app-play-page',
@@ -56,6 +60,7 @@ const REVEAL_MS = { correct: 1500, wrong: 3200 };
     QuestionPrompt,
     ChoiceAnswers,
     ClockAnswerInput,
+    SpellAnswerInput,
   ],
   templateUrl: './play.page.html',
   styleUrl: './play.page.scss',
@@ -64,6 +69,7 @@ export class PlayPage {
   private readonly router: RoutingService<AppPathPatterns> =
     inject(RoutingService<AppPathPatterns>);
   private readonly audio = inject(AudioService);
+  private readonly speech = inject(SpeechService);
   private readonly progress = inject(ProgressService);
   private readonly mastery = inject(MasteryService);
   private readonly media = inject(MediaService);
@@ -212,6 +218,7 @@ export class PlayPage {
   readonly prizesWonThisRound = signal<string[]>([]);
 
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private speechTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly homeHref = computed(() => this.router.hrefForView(Views.Home));
   readonly prizesHref = computed(() => this.router.hrefForView(Views.Prizes));
@@ -273,7 +280,10 @@ export class PlayPage {
   });
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.clearTimer());
+    inject(DestroyRef).onDestroy(() => {
+      this.clearTimer();
+      this.stopSpeech();
+    });
 
     // Start (or restart) a round whenever the pack, the level or the chosen
     // content changes. The selection is tracked via a string key because the
@@ -286,10 +296,29 @@ export class PlayPage {
       this.packOptions.selectionKeyFor(pack);
       untracked(() => this.startRound(playable ? pack : undefined, level));
     });
+
+    // Read spoken prompts aloud when a question appears (or returns for a
+    // retry), and stop immediately when answering or opening setup so the
+    // character's own voice clips are never talked over.
+    effect(() => {
+      const snap = this.snapshot();
+      const setupOpen = this.showSetup();
+      untracked(() => {
+        this.stopSpeech();
+        if (setupOpen || !snap || snap.phase !== 'asking') return;
+        const spoken = snap.question.speech;
+        if (!spoken) return;
+        this.speechTimer = setTimeout(() => {
+          this.speechTimer = null;
+          this.speech.speak(spoken);
+        }, AUTO_SPEAK_DELAY_MS);
+      });
+    });
   }
 
   private startRound(pack: QuestionPack | undefined, level: number): void {
     this.clearTimer();
+    this.stopSpeech();
     // A challenge deals its own complete set of questions; the deck is drawn
     // fresh each round so the order changes but the content cannot.
     const challenge = this.challenge();
@@ -341,6 +370,7 @@ export class PlayPage {
     const result = session.answer(given);
     // Null means the tap was ignored (already answered, or round over).
     if (!result) return;
+    this.stopSpeech();
     this.revision.update((n) => n + 1);
 
     this.lastWasCorrect.set(result.wasCorrect);
@@ -452,5 +482,13 @@ export class PlayPage {
       clearTimeout(this.timer);
       this.timer = null;
     }
+  }
+
+  private stopSpeech(): void {
+    if (this.speechTimer !== null) {
+      clearTimeout(this.speechTimer);
+      this.speechTimer = null;
+    }
+    this.speech.cancel();
   }
 }

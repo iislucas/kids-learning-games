@@ -4,6 +4,7 @@ import {
   isValidClockTime,
   sameClockTime,
 } from './clock-time';
+import { canBuildWordFromTiles } from './spell-word';
 import {
   Answer,
   ChoiceAnswer,
@@ -12,6 +13,8 @@ import {
   ClockQuestion,
   Question,
   QuestionKind,
+  SpellAnswer,
+  SpellQuestion,
 } from './question.types';
 
 /**
@@ -135,6 +138,47 @@ export const clockKind: GameKind<ClockQuestion, ClockAnswer> = {
   retryHint: 'Move the hands to match the green ones!',
 };
 
+export const spellKind: GameKind<SpellQuestion, SpellAnswer> = {
+  isCorrect: (question, answer) =>
+    answer.word.trim().toLowerCase() === question.word.trim().toLowerCase(),
+
+  correctAnswer: (question) => ({ kind: 'spell', word: question.word }),
+
+  key: (question) =>
+    `spell|${question.instruction ?? ''}|${question.word.toLowerCase()}`,
+
+  problems(question) {
+    const problems: string[] = [];
+    if (question.word.trim().length < 2) {
+      problems.push('word must be at least two letters');
+    }
+    if (question.slots.length !== question.word.length) {
+      problems.push(
+        `slots length (${question.slots.length}) does not match word length (${question.word.length})`,
+      );
+    }
+    const blankCount = question.slots.filter((slot) => slot === null).length;
+    if (blankCount === 0) {
+      problems.push('spell question has no blank slots to fill');
+    }
+    if (question.tiles.length < blankCount) {
+      problems.push('fewer tiles than blank slots');
+    }
+    if (question.tiles.some((tile) => tile.trim().length === 0)) {
+      problems.push('an empty letter tile');
+    }
+    if (
+      question.slots.length === question.word.length &&
+      !canBuildWordFromTiles(question.word, question.slots, question.tiles)
+    ) {
+      problems.push(`tiles cannot build "${question.word}"`);
+    }
+    return problems;
+  },
+
+  retryHint: 'Tap the letters in the green order to try again!',
+};
+
 type GameKindMap = {
   [K in QuestionKind]: GameKind<
     Extract<Question, { kind: K }>,
@@ -145,6 +189,7 @@ type GameKindMap = {
 export const GAME_KINDS: GameKindMap = {
   choice: choiceKind,
   clock: clockKind,
+  spell: spellKind,
 };
 
 export function retryHintFor(question: Question): string {
@@ -153,6 +198,8 @@ export function retryHintFor(question: Question): string {
       return choiceKind.retryHint;
     case 'clock':
       return clockKind.retryHint;
+    case 'spell':
+      return spellKind.retryHint;
   }
 }
 
@@ -163,6 +210,8 @@ export function isCorrect(question: Question, answer: Answer): boolean {
       return answer.kind === 'choice' && choiceKind.isCorrect(question, answer);
     case 'clock':
       return answer.kind === 'clock' && clockKind.isCorrect(question, answer);
+    case 'spell':
+      return answer.kind === 'spell' && spellKind.isCorrect(question, answer);
   }
 }
 
@@ -172,6 +221,8 @@ export function correctAnswer(question: Question): Answer {
       return choiceKind.correctAnswer(question);
     case 'clock':
       return clockKind.correctAnswer(question);
+    case 'spell':
+      return spellKind.correctAnswer(question);
   }
 }
 
@@ -181,6 +232,8 @@ export function questionKey(question: Question): string {
       return choiceKind.key(question);
     case 'clock':
       return clockKind.key(question);
+    case 'spell':
+      return spellKind.key(question);
   }
 }
 
@@ -189,10 +242,18 @@ export function questionKey(question: Question): string {
  * kind shares.
  */
 export function questionProblems(question: Question): string[] {
-  const problems =
-    question.kind === 'choice'
-      ? choiceKind.problems(question)
-      : clockKind.problems(question);
+  let problems: string[];
+  switch (question.kind) {
+    case 'choice':
+      problems = choiceKind.problems(question);
+      break;
+    case 'clock':
+      problems = clockKind.problems(question);
+      break;
+    case 'spell':
+      problems = spellKind.problems(question);
+      break;
+  }
   if (question.prompt.length === 0) problems.unshift('an empty prompt');
   return problems;
 }
