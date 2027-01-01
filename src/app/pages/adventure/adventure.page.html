@@ -166,11 +166,13 @@
     <!-- Player character striding and hopping along the trail -->
     <div
       class="hero"
+      [class.hero--tappable]="phase() === 'puzzle'"
       [style.left.%]="playerScreenX"
       [style.bottom.px]="24 + stage().playerY"
       [style.transform]="
         'translateX(-50%) scale(' + playerScaleX() + ', ' + stage().squashY + ')'
       "
+      (click)="onHeroTap($event)"
     >
       <app-walk-sprite
         [character]="character()"
@@ -194,7 +196,7 @@
             <span class="creature__mood" aria-hidden="true">❓</span>
           } @else if (phase() === 'celebrating') {
             <span class="creature__mood creature__mood--happy" aria-hidden="true">
-              {{ wonTreasure()?.emoji ?? '🎉' }}
+              {{ wonTreasure()?.emoji ?? '🌟' }}
             </span>
           } @else if (phase() === 'frowning') {
             <span class="creature__mood creature__mood--frown" aria-hidden="true">
@@ -259,10 +261,32 @@
         <div class="who-bar">
           <span class="who-bar__tag">{{ enc.creature.name }}</span>
           <span class="who-bar__role">{{ enc.creature.title }}</span>
+          <button
+            type="button"
+            class="mode-pill"
+            [class.mode-pill--find]="!revealOnWrong()"
+            [attr.aria-pressed]="!revealOnWrong()"
+            [attr.aria-label]="
+              revealOnWrong()
+                ? 'Showing answers on mistakes (easier). Tap for find it yourself.'
+                : 'Find it yourself mode (harder). Tap to show answers on mistakes.'
+            "
+            (click)="toggleHintMode()"
+          >
+            @if (revealOnWrong()) {
+              <span aria-hidden="true">💡</span> Hints
+            } @else {
+              <span aria-hidden="true">🔍</span> Find it
+            }
+          </button>
         </div>
 
         @if (phase() === 'puzzle') {
-          <p class="who-say">{{ enc.creature.greeting }}</p>
+          @if (attempts() > 0) {
+            <p class="who-say who-say--missed" role="status">Ooh, not quite!</p>
+          } @else {
+            <p class="who-say">{{ enc.creature.greeting }}</p>
+          }
           @if (enc.question.instruction) {
             <p class="puzzle-instruction">{{ enc.question.instruction }}</p>
           }
@@ -276,6 +300,7 @@
                 [question]="enc.question"
                 [answer]="choiceAnswer()"
                 [revealed]="false"
+                [wrongIndices]="wrongChoiceIndices()"
                 (answered)="answer($event)"
               />
             }
@@ -284,13 +309,29 @@
                 [question]="enc.question"
                 [answer]="clockAnswer()"
                 [revealed]="false"
+                [missedPulse]="missedPulse()"
                 (answered)="answer($event)"
               />
             }
           }
+
+          @if (attempts() > 0) {
+            <button
+              class="btn btn--ghost btn--block hint-btn"
+              type="button"
+              (click)="showHint()"
+            >
+              Show me 💡
+            </button>
+          }
         } @else if (phase() === 'celebrating') {
           <div class="outcome outcome--good" role="status">
-            <p class="outcome__line">{{ enc.creature.happyLine }}</p>
+            @if (foundOnRetry()) {
+              <p class="outcome__line">You found it! 🌟</p>
+              <p class="hint">Great sticking with it — let's keep going!</p>
+            } @else {
+              <p class="outcome__line">{{ enc.creature.happyLine }}</p>
+            }
             @if (wonTreasure(); as treasure) {
               <div class="gift">
                 <span class="gift__emoji" aria-hidden="true">{{ treasure.emoji }}</span>
@@ -318,7 +359,11 @@
           </div>
         } @else if (phase() === 'frowning') {
           <div class="outcome outcome--frown" role="status">
-            <p class="outcome__line">😔 {{ enc.creature.frownLine }}</p>
+            @if (showingRequestedHint()) {
+              <p class="outcome__line">💡 Here it is!</p>
+            } @else {
+              <p class="outcome__line">😔 {{ enc.creature.frownLine }}</p>
+            }
             @if (enc.question.explanation) {
               <p class="outcome__hint">{{ enc.question.explanation }}</p>
             }
@@ -327,6 +372,7 @@
                 <app-choice-answers
                   [question]="enc.question"
                   [answer]="choiceAnswer()"
+                  [wrongIndices]="wrongChoiceIndices()"
                   [revealed]="true"
                 />
               }

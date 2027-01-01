@@ -166,6 +166,33 @@
   </section>
 
   <section class="card block">
+    <h2>Wrong answers</h2>
+    <p class="hint">
+      You can also tap {{ chosenCharacter().name }} during a game to switch
+      between easier and harder.
+    </p>
+    <ul class="themes">
+      @for (option of hintModeOptions; track option.id) {
+        <li>
+          <button
+            class="theme__pick"
+            type="button"
+            [class.theme__pick--on]="isHintModeChosen(option.id)"
+            [attr.aria-pressed]="isHintModeChosen(option.id)"
+            (click)="chooseHintMode(option.id)"
+          >
+            <span class="theme__emoji" aria-hidden="true">{{ option.emoji }}</span>
+            <span class="theme__body">
+              <strong class="theme__name">{{ option.name }}</strong>
+              <span class="hint theme__desc">{{ option.description }}</span>
+            </span>
+          </button>
+        </li>
+      }
+    </ul>
+  </section>
+
+  <section class="card block">
     <h2>Theme</h2>
     <p class="hint">Dress up the trail, map and games for the season.</p>
     <ul class="themes">

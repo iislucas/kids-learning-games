@@ -418,11 +418,49 @@
   color: var(--ink-soft);
 }
 
+.mode-pill {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #fff4cc;
+  color: #6b4c00;
+  box-shadow: 0 2px 0 #e5c465;
+  font-size: 0.76rem;
+  font-weight: 800;
+  line-height: 1.2;
+  transition: transform 0.08s ease, background 0.15s ease, color 0.15s ease;
+
+  &:active {
+    transform: translateY(2px);
+    box-shadow: none;
+  }
+}
+
+.mode-pill--find {
+  background: var(--accent, var(--brand));
+  color: #fff;
+  box-shadow: 0 2px 0 rgba(44, 36, 64, 0.25);
+}
+
+.hero--tappable {
+  cursor: pointer;
+}
+
 .who-say {
   margin: 0 0 5px;
   font-weight: 700;
   font-size: 0.9rem;
   color: var(--ink-soft);
+}
+
+.who-say--missed {
+  color: var(--bad);
+  font-weight: 800;
 }
 
 .puzzle-instruction {
@@ -434,6 +472,10 @@
 
 .puzzle-prompt {
   margin-bottom: 8px;
+}
+
+.hint-btn {
+  margin-top: 10px;
 }
 
 .outcome {
