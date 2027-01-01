@@ -2,9 +2,12 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { AppPathPatterns, Views } from './app.config';
 import { RoutingService } from './routing/routing.service';
 import { AudioService } from './core/audio.service';
+import { ProfileService } from './core/profile.service';
 import { ProgressService } from './core/progress.service';
 import { ThemeService } from './core/theme.service';
+import { ProfilePill } from './components/profile-pill/profile-pill';
 import { ThemeOverlay } from './components/theme-overlay/theme-overlay';
+import { AdventurePage } from './pages/adventure/adventure.page';
 import { HomePage } from './pages/home/home.page';
 import { PlayPage } from './pages/play/play.page';
 import { MapPage } from './pages/map/map.page';
@@ -17,6 +20,8 @@ import { SettingsPage } from './pages/settings/settings.page';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     ThemeOverlay,
+    ProfilePill,
+    AdventurePage,
     HomePage,
     PlayPage,
     MapPage,
@@ -33,6 +38,7 @@ export class App {
   readonly router: RoutingService<AppPathPatterns> =
     inject(RoutingService<AppPathPatterns>);
   private readonly audio = inject(AudioService);
+  private readonly profileService = inject(ProfileService);
   private readonly progress = inject(ProgressService);
   private readonly themeService = inject(ThemeService);
 
@@ -41,22 +47,26 @@ export class App {
   readonly stars = this.progress.stars;
   readonly soundsOn = this.audio.soundsEnabled;
   readonly brandEmoji = computed(() => this.themeService.theme().brandEmoji);
+  readonly activeProfile = this.profileService.activeProfile;
 
   /**
-   * The play screen and the map own the whole viewport, so the chrome steps
-   * aside. Both carry their own way back.
+   * Adventure, Play, and Map own the whole viewport with their own top bars.
    */
   readonly showChrome = computed(
-    () => this.view() !== Views.Play && this.view() !== Views.Map,
+    () =>
+      this.view() !== Views.Play &&
+      this.view() !== Views.Map &&
+      this.view() !== Views.Adventure,
   );
 
+  readonly adventureHref = computed(() => this.router.hrefForView(Views.Adventure));
   readonly mapHref = computed(() => this.router.hrefForView(Views.Map));
   readonly homeHref = computed(() => this.router.hrefForView(Views.Home));
   readonly prizesHref = computed(() => this.router.hrefForView(Views.Prizes));
   readonly settingsHref = computed(() => this.router.hrefForView(Views.Settings));
   readonly inSettings = computed(() => this.view() === Views.Settings);
   readonly settingsToggleHref = computed(() =>
-    this.inSettings() ? this.mapHref() : this.settingsHref(),
+    this.inSettings() ? this.adventureHref() : this.settingsHref(),
   );
 
   navigate(event: Event, href: string): void {

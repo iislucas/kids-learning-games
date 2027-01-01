@@ -1,5 +1,5 @@
 import { Injectable, computed } from '@angular/core';
-import { storedSignal } from '../core/stored-signal';
+import { profiledSignal } from '../core/stored-signal';
 import {
   Level,
   PackOption,
@@ -25,7 +25,7 @@ type AllSelections = Record<string, PackSelection>;
  */
 @Injectable({ providedIn: 'root' })
 export class PackOptionsService {
-  private readonly stored = storedSignal<AllSelections>('klg.packOptions', {});
+  private readonly stored = profiledSignal<AllSelections>('klg.packOptions', {});
 
   /** The cleaned, ready-to-use selection for a pack. */
   selectionFor(pack: QuestionPack): PackSelection {

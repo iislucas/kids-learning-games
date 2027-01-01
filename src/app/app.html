@@ -2,12 +2,14 @@
 
 @if (showChrome()) {
   <header class="topbar">
-    <a class="brand" [href]="mapHref()" (click)="navigate($event, mapHref())">
+    <a class="brand" [href]="adventureHref()" (click)="navigate($event, adventureHref())">
       <span class="brand__mark" aria-hidden="true">{{ brandEmoji() }}</span>
-      <span class="brand__text">Elyse's Learning Game</span>
+      <span class="brand__text">{{ activeProfile().name }}'s Learning Game</span>
     </a>
 
     <div class="topbar__right">
+      <app-profile-pill />
+
       <a class="stars" [href]="prizesHref()" (click)="navigate($event, prizesHref())">
         <span aria-hidden="true">⭐</span>
         <strong>{{ stars() }}</strong>
@@ -30,7 +32,7 @@
         [href]="settingsToggleHref()"
         (click)="navigate($event, settingsToggleHref())"
         [attr.aria-current]="inSettings() ? 'page' : null"
-        [attr.aria-label]="inSettings() ? 'Close settings and return to the map' : 'Settings'"
+        [attr.aria-label]="inSettings() ? 'Close settings and return to the trail' : 'Settings'"
         >⚙️</a
       >
     </div>
@@ -39,6 +41,9 @@
 
 <main>
   @switch (view()) {
+    @case (Views.Adventure) {
+      <app-adventure-page />
+    }
     @case (Views.Home) {
       <app-home-page />
     }
@@ -63,8 +68,11 @@
           <p class="notfound__emoji" aria-hidden="true">🐾</p>
           <h1>Nothing here</h1>
           <p>That page does not exist.</p>
-          <a class="btn" [href]="mapHref()" (click)="navigate($event, mapHref())"
-            >Back to the map 🗺️</a
+          <a
+            class="btn"
+            [href]="adventureHref()"
+            (click)="navigate($event, adventureHref())"
+            >Back to the trail ⛰️</a
           >
         </div>
       </div>

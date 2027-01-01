@@ -1,5 +1,5 @@
 import { Injectable, computed } from '@angular/core';
-import { storedSignal } from './stored-signal';
+import { profiledSignal } from './stored-signal';
 import {
   completedSets,
   nextPrizeAfter,
@@ -123,7 +123,7 @@ export function backfillPrizePlaces(state: ProgressState): ProgressState {
 
 @Injectable({ providedIn: 'root' })
 export class ProgressService {
-  private readonly state = storedSignal<ProgressState>('klg.progress', EMPTY);
+  private readonly state = profiledSignal<ProgressState>('klg.progress', EMPTY);
 
   constructor() {
     // Written back once, so an old prize keeps the home it is given today

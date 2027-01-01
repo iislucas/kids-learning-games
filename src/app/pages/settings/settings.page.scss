@@ -165,3 +165,130 @@
   border-radius: 999px;
   border: 2px solid rgba(44, 36, 64, 0.15);
 }
+
+.profiles {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.profile-row {
+  display: grid;
+  gap: 8px;
+}
+
+.profile-row__main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.profile-pick {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--tap);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 3px solid var(--line);
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.65);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 800;
+  text-align: left;
+  cursor: pointer;
+}
+
+.profile-pick--on {
+  border-color: var(--brand);
+  background: #fff;
+  box-shadow: 0 3px 0 var(--line);
+}
+
+.profile-pick__avatar {
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.profile-pick__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mini-btn {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+  font-size: 1.05rem;
+  cursor: pointer;
+}
+
+.mini-btn--danger:hover {
+  border-color: var(--bad);
+}
+
+.profile-form {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 2px solid var(--line);
+  border-radius: var(--radius);
+  background: #faf8ff;
+}
+
+.profile-input {
+  width: 100%;
+  min-height: 46px;
+  padding: 8px 12px;
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  font: inherit;
+  font-weight: 700;
+  color: var(--ink);
+  background: #fff;
+}
+
+.avatar-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.avatar-chip {
+  width: 42px;
+  height: 42px;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  font-size: 1.3rem;
+  cursor: pointer;
+}
+
+.avatar-chip--on {
+  border-color: var(--brand);
+  background: #f0ebff;
+  box-shadow: 0 2px 0 var(--brand);
+}
+
+.profile-form__actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.back-links {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}

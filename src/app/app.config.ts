@@ -8,6 +8,7 @@ import { RoutingConfig } from './routing/routing.service';
 
 /** Every page in the app. Used as the key into the router's signal map. */
 export enum Views {
+  Adventure = 'adventure',
   Home = 'home',
   Play = 'play',
   Map = 'map',
@@ -17,9 +18,14 @@ export enum Views {
 }
 
 export const initPathPatterns = {
-  // The map is the front door: it shows what there is to learn and how far in
-  // she is, which is a better answer to "what shall we play?" than a list. The
-  // list is still there, one tap away.
+  // The Mountain Trail adventure is the front door: kids wander the path,
+  // meet creatures, and pick Easier or Harder hills without managing menus.
+  [Views.Adventure]: pathPattern``,
+  // The exploration map is one tap away for browsing every challenge spot.
+  [Views.Map]: addUrlParams(pathPattern`map`, [
+    { name: 'at' as const, default: '' },
+    { name: 'open' as const, default: '' },
+  ]),
   [Views.Home]: pathPattern`games`,
   // `level` lets a session be deep-linked or refreshed without losing
   // difficulty; `setup=1` opens the customise panel straight from a link;
@@ -29,12 +35,6 @@ export const initPathPatterns = {
     { name: 'level' as const, default: '1' },
     { name: 'setup' as const, default: '' },
     { name: 'challenge' as const, default: '' },
-  ]),
-  // `at` is the spot she is standing on, so a reload — or a trip into a game
-  // and back — puts her where she left off rather than at the crossroads.
-  [Views.Map]: addUrlParams(pathPattern``, [
-    { name: 'at' as const, default: '' },
-    { name: 'open' as const, default: '' },
   ]),
   [Views.Prizes]: pathPattern`prizes`,
   [Views.MediaStudio]: addUrlParams(pathPattern`media`, [

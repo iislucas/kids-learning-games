@@ -2,6 +2,158 @@
   <h1>Settings</h1>
 
   <section class="card block">
+    <h2>Players</h2>
+    <p class="hint">
+      Each player keeps their own stars, treasures, trail difficulty, theme, and
+      character on this phone.
+    </p>
+
+    <ul class="profiles">
+      @for (profile of profiles(); track profile.id) {
+        <li class="profile-row">
+          @if (editingProfileId() === profile.id) {
+            <form class="profile-form" (submit)="saveEditProfile($event, profile.id)">
+              <input
+                class="profile-input"
+                type="text"
+                maxlength="24"
+                [value]="editName()"
+                (input)="editName.set($any($event.target).value)"
+                aria-label="Player name"
+              />
+              <div class="avatar-grid">
+                @for (emoji of profileAvatars; track emoji) {
+                  <button
+                    class="avatar-chip"
+                    type="button"
+                    [class.avatar-chip--on]="editAvatar() === emoji"
+                    [attr.aria-pressed]="editAvatar() === emoji"
+                    (click)="editAvatar.set(emoji)"
+                  >
+                    {{ emoji }}
+                  </button>
+                }
+              </div>
+              <div class="profile-form__actions">
+                <button class="btn" type="submit">Save</button>
+                <button
+                  class="btn btn--ghost"
+                  type="button"
+                  (click)="editingProfileId.set(null)"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          } @else {
+            <div class="profile-row__main">
+              <button
+                class="profile-pick"
+                type="button"
+                [class.profile-pick--on]="profile.id === activeProfile().id"
+                [attr.aria-pressed]="profile.id === activeProfile().id"
+                (click)="switchProfile(profile.id)"
+              >
+                <span class="profile-pick__avatar" aria-hidden="true">{{
+                  profile.avatar
+                }}</span>
+                <span class="profile-pick__name">{{ profile.name }}</span>
+                <span class="hint">⭐ {{ starsForProfile(profile.id) }}</span>
+              </button>
+
+              <button
+                class="mini-btn"
+                type="button"
+                (click)="startEditProfile(profile)"
+                [attr.aria-label]="'Edit ' + profile.name"
+              >
+                ✏️
+              </button>
+
+              @if (hasMultipleProfiles()) {
+                <button
+                  class="mini-btn mini-btn--danger"
+                  type="button"
+                  (click)="confirmingDeleteId.set(profile.id)"
+                  [attr.aria-label]="'Remove ' + profile.name"
+                >
+                  🗑️
+                </button>
+              }
+            </div>
+
+            @if (confirmingDeleteId() === profile.id) {
+              <div class="danger">
+                <p>
+                  Remove <strong>{{ profile.name }}</strong> and erase their saved
+                  progress?
+                </p>
+                <div class="danger__actions">
+                  <button
+                    class="btn btn--danger"
+                    type="button"
+                    (click)="deleteProfile(profile.id)"
+                  >
+                    Yes, remove
+                  </button>
+                  <button
+                    class="btn btn--ghost"
+                    type="button"
+                    (click)="confirmingDeleteId.set(null)"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            }
+          }
+        </li>
+      }
+    </ul>
+
+    @if (addingProfile()) {
+      <form class="profile-form" (submit)="createProfile($event)">
+        <input
+          class="profile-input"
+          type="text"
+          maxlength="24"
+          placeholder="Kid's name"
+          [value]="newProfileName()"
+          (input)="newProfileName.set($any($event.target).value)"
+          aria-label="New player's name"
+        />
+        <div class="avatar-grid">
+          @for (emoji of profileAvatars; track emoji) {
+            <button
+              class="avatar-chip"
+              type="button"
+              [class.avatar-chip--on]="newProfileAvatar() === emoji"
+              [attr.aria-pressed]="newProfileAvatar() === emoji"
+              (click)="newProfileAvatar.set(emoji)"
+            >
+              {{ emoji }}
+            </button>
+          }
+        </div>
+        <div class="profile-form__actions">
+          <button class="btn" type="submit">Add player</button>
+          <button
+            class="btn btn--ghost"
+            type="button"
+            (click)="addingProfile.set(false)"
+          >
+            Cancel
+          </button>
+        </div>
+      </form>
+    } @else {
+      <button class="btn btn--ghost" type="button" (click)="startAddProfile()">
+        + Add another player
+      </button>
+    }
+  </section>
+
+  <section class="card block">
     <h2>Sound</h2>
     <label class="toggle">
       <input type="checkbox" [checked]="soundsEnabled()" (change)="toggleSounds()" />
@@ -15,7 +167,7 @@
 
   <section class="card block">
     <h2>Theme</h2>
-    <p class="hint">Dress up the map and games for the season.</p>
+    <p class="hint">Dress up the trail, map and games for the season.</p>
     <ul class="themes">
       @for (theme of themes; track theme.id) {
         <li>
@@ -89,7 +241,7 @@
   </section>
 
   <section class="card block">
-    <h2>Progress</h2>
+    <h2>{{ activeProfile().avatar }} {{ activeProfile().name }}'s progress</h2>
     <p>
       <strong>{{ stars() }}</strong> stars from
       <strong>{{ answered() }}</strong> questions.
@@ -112,14 +264,13 @@
     @if (confirmingReset()) {
       <div class="danger">
         <p>
-          <strong>Start again from scratch?</strong> This erases all stars, prizes
-          and badges, everything built on the map, and every setting — sound,
-          theme, character and which topics are switched on. It cannot be undone.
+          <strong>Reset {{ activeProfile().name }}?</strong> This erases
+          {{ activeProfile().name }}'s stars, treasures, prizes, badges, trail
+          progress, and settings. Other players and media studio pictures are kept.
         </p>
-        <p class="hint">Media studio keys and generated pictures are kept.</p>
         <div class="danger__actions">
           <button class="btn btn--danger" type="button" (click)="startFresh()">
-            Yes, erase everything
+            Yes, reset {{ activeProfile().name }}
           </button>
           <button
             class="btn btn--ghost"
@@ -136,12 +287,15 @@
         type="button"
         (click)="confirmingReset.set(true)"
       >
-        Reset everything
+        Reset {{ activeProfile().name }}'s progress
       </button>
     }
   </section>
 
-  <p>
-    <a [href]="mapHref()" (click)="go($event, mapHref())">← Back to the map</a>
+  <p class="back-links">
+    <a [href]="adventureHref()" (click)="go($event, adventureHref())"
+      >← Back to the trail ⛰️</a
+    >
+    <a [href]="mapHref()" (click)="go($event, mapHref())">Open the map 🗺️</a>
   </p>
 </div>

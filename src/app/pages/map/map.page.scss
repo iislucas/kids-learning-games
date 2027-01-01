@@ -12,22 +12,8 @@
   flex: none;
 }
 
-.explore__title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+.explore__spacer {
   flex: 1;
-  min-width: 0;
-  line-height: 1.15;
-  font-size: 1.05rem;
-
-  strong {
-    display: block;
-  }
-  .hint {
-    display: block;
-    font-size: 0.75rem;
-  }
 }
 
 /* One raised white pill for every control in the bar. */

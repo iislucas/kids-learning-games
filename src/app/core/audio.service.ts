@@ -2,7 +2,7 @@ import { Injectable, effect, inject, untracked } from '@angular/core';
 import { Howl, Howler } from 'howler';
 import { MediaService } from '../media/media.service';
 import { SoundDef, SoundId } from '../media/media.types';
-import { storedSignal } from './stored-signal';
+import { profiledSignal } from './stored-signal';
 
 /**
  * All sound playback.
@@ -19,9 +19,9 @@ const VOICE_DELAY_MS = 140;
 export class AudioService {
   private readonly media = inject(MediaService);
 
-  readonly soundsEnabled = storedSignal('klg.audio.sounds', true);
+  readonly soundsEnabled = profiledSignal('klg.audio.sounds', true);
   /** Off by default — background music is divisive, and it is a big download. */
-  readonly musicEnabled = storedSignal('klg.audio.music', false);
+  readonly musicEnabled = profiledSignal('klg.audio.music', false);
 
   private readonly cache = new Map<string, Howl>();
   /** The last line said for each moment, so it is never said twice running. */

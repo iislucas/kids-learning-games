@@ -1,7 +1,48 @@
-import { signal, WritableSignal } from '@angular/core';
+import { DestroyRef, signal, WritableSignal } from '@angular/core';
+import {
+  DEFAULT_PROFILE_ID,
+  PROFILES_STORAGE_KEY,
+  profileStorageKey,
+  resolveProfilesState,
+} from './profiles';
 
 /**
- * A WritableSignal that persists to localStorage on every write.
+ * Active profile scope shared across all `profiledSignal` instances so
+ * switching kids synchronously reloads every profile-scoped signal with zero
+ * page reload.
+ */
+let activeProfileId: string = readStoredActiveProfileId();
+const profileReloaders = new Set<() => void>();
+
+function readStoredActiveProfileId(): string {
+  try {
+    const raw = localStorage.getItem(PROFILES_STORAGE_KEY);
+    if (!raw) return DEFAULT_PROFILE_ID;
+    return resolveProfilesState(JSON.parse(raw)).activeId;
+  } catch {
+    return DEFAULT_PROFILE_ID;
+  }
+}
+
+export function getActiveProfileScope(): string {
+  return activeProfileId;
+}
+
+/** Switches the active profile namespace and reloads every live profiled signal. */
+export function setActiveProfileScope(profileId: string): void {
+  activeProfileId = profileId || DEFAULT_PROFILE_ID;
+  reloadProfiledSignals();
+}
+
+/** Re-reads every live profiled signal from localStorage (e.g. after a profile reset). */
+export function reloadProfiledSignals(): void {
+  for (const reload of profileReloaders) {
+    reload();
+  }
+}
+
+/**
+ * A WritableSignal that persists to localStorage on every write (device-wide).
  *
  * Patching `set`/`update` (rather than using an `effect`) means these can be
  * created at field-initialiser time in a service without needing an injection
@@ -22,6 +63,45 @@ export function storedSignal<T>(key: string, initial: T): WritableSignal<T> {
     originalUpdate(fn);
     writeJson(key, s());
   };
+  return s;
+}
+
+/**
+ * A WritableSignal scoped to the currently active kid profile.
+ *
+ * Reads and writes under `profileStorageKey(activeProfileId, baseKey)` and
+ * automatically reloads whenever `setActiveProfileScope` switches profiles.
+ * Pass `destroyRef` when creating one inside a component rather than a root
+ * service so its reloader is unregistered on destroy.
+ */
+export function profiledSignal<T>(
+  baseKey: string,
+  initial: T,
+  destroyRef?: DestroyRef,
+): WritableSignal<T> {
+  // If storage was cleared (e.g. in a fresh test), sync scope back to default.
+  if (typeof localStorage !== 'undefined' && !localStorage.getItem(PROFILES_STORAGE_KEY)) {
+    activeProfileId = DEFAULT_PROFILE_ID;
+  }
+
+  const keyFor = () => profileStorageKey(activeProfileId, baseKey);
+  const s = signal<T>(readJson(keyFor(), initial));
+  const originalSet = s.set.bind(s);
+  const originalUpdate = s.update.bind(s);
+
+  s.set = (value: T) => {
+    originalSet(value);
+    writeJson(keyFor(), value);
+  };
+  s.update = (fn: (value: T) => T) => {
+    originalUpdate(fn);
+    writeJson(keyFor(), s());
+  };
+
+  const reload = () => originalSet(readJson(keyFor(), initial));
+  profileReloaders.add(reload);
+  destroyRef?.onDestroy(() => profileReloaders.delete(reload));
+
   return s;
 }
 

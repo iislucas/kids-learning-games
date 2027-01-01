@@ -1,5 +1,5 @@
 import { Injectable, computed, effect } from '@angular/core';
-import { storedSignal } from './stored-signal';
+import { profiledSignal } from './stored-signal';
 import {
   DEFAULT_THEME_ID,
   THEMES,
@@ -16,7 +16,7 @@ import {
  */
 @Injectable({ providedIn: 'root' })
 export class ThemeService {
-  private readonly stored = storedSignal<string>('klg.theme', DEFAULT_THEME_ID);
+  private readonly stored = profiledSignal<string>('klg.theme', DEFAULT_THEME_ID);
 
   readonly themes: readonly ThemeDef[] = THEMES;
   readonly themeId = computed<ThemeId>(() => resolveThemeId(this.stored()));

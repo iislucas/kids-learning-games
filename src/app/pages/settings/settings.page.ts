@@ -2,7 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { AppPathPatterns, Views } from '../../app.config';
 import { RoutingService } from '../../routing/routing.service';
 import { AudioService } from '../../core/audio.service';
-import { eraseForFreshStart } from '../../core/fresh-start';
+import { KidProfile } from '../../core/profiles';
+import { ProfileService } from '../../core/profile.service';
 import { ProgressService } from '../../core/progress.service';
 import { ThemeService } from '../../core/theme.service';
 import { ThemeId } from '../../core/themes';
@@ -21,9 +22,23 @@ export class SettingsPage {
   private readonly router: RoutingService<AppPathPatterns> =
     inject(RoutingService<AppPathPatterns>);
   private readonly audio = inject(AudioService);
+  private readonly profileService = inject(ProfileService);
   private readonly progress = inject(ProgressService);
   private readonly media = inject(MediaService);
   private readonly themeService = inject(ThemeService);
+
+  readonly profiles = this.profileService.profiles;
+  readonly activeProfile = this.profileService.activeProfile;
+  readonly hasMultipleProfiles = this.profileService.hasMultiple;
+  readonly profileAvatars = this.profileService.avatars;
+
+  readonly addingProfile = signal(false);
+  readonly newProfileName = signal('');
+  readonly newProfileAvatar = signal<string>(this.profileAvatars[1]);
+  readonly editingProfileId = signal<string | null>(null);
+  readonly editName = signal('');
+  readonly editAvatar = signal<string>(this.profileAvatars[0]);
+  readonly confirmingDeleteId = signal<string | null>(null);
 
   readonly soundsEnabled = this.audio.soundsEnabled;
   readonly musicEnabled = this.audio.musicEnabled;
@@ -40,6 +55,7 @@ export class SettingsPage {
   readonly hasSeveralCharacters = this.media.hasSeveralCharacters;
   readonly chosenCharacter = this.media.character;
 
+  readonly adventureHref = computed(() => this.router.hrefForView(Views.Adventure));
   readonly mapHref = computed(() => this.router.hrefForView(Views.Map));
   readonly mediaHref = computed(() => this.router.hrefForView(Views.MediaStudio));
   readonly homeHref = computed(() => this.router.hrefForView(Views.Home));
@@ -50,6 +66,61 @@ export class SettingsPage {
       stats: this.progress.statsFor(pack.id),
     })),
   );
+
+  starsForProfile(id: string): number {
+    if (id === this.activeProfile().id) return this.stars();
+    return this.profileService.starsFor(id);
+  }
+
+  switchProfile(id: string): void {
+    this.profileService.switchTo(id);
+    this.confirmingReset.set(false);
+    this.confirmingDeleteId.set(null);
+    this.audio.play('tap');
+  }
+
+  startAddProfile(): void {
+    const used = new Set(this.profiles().map((p) => p.avatar));
+    const nextAvatar =
+      this.profileAvatars.find((a) => !used.has(a)) ?? this.profileAvatars[0];
+    this.newProfileName.set('');
+    this.newProfileAvatar.set(nextAvatar);
+    this.editingProfileId.set(null);
+    this.addingProfile.set(true);
+  }
+
+  createProfile(event: Event): void {
+    event.preventDefault();
+    this.profileService.addProfile(this.newProfileName(), this.newProfileAvatar());
+    this.addingProfile.set(false);
+    this.confirmingReset.set(false);
+    this.audio.play('tap');
+  }
+
+  startEditProfile(profile: KidProfile): void {
+    this.editingProfileId.set(profile.id);
+    this.editName.set(profile.name);
+    this.editAvatar.set(profile.avatar);
+    this.addingProfile.set(false);
+    this.confirmingDeleteId.set(null);
+  }
+
+  saveEditProfile(event: Event, id: string): void {
+    event.preventDefault();
+    this.profileService.updateProfile(id, {
+      name: this.editName(),
+      avatar: this.editAvatar(),
+    });
+    this.editingProfileId.set(null);
+    this.audio.play('tap');
+  }
+
+  deleteProfile(id: string): void {
+    this.profileService.deleteProfile(id);
+    this.confirmingDeleteId.set(null);
+    this.editingProfileId.set(null);
+    this.audio.play('tap');
+  }
 
   chooseTheme(id: ThemeId): void {
     this.themeService.choose(id);
@@ -82,14 +153,11 @@ export class SettingsPage {
     this.media.resetToDefaults();
   }
 
-  /**
-   * Erases everything and reloads. Every service holds its saved state in a
-   * signal read once at startup, so reloading is what guarantees nothing in
-   * memory quietly writes an old value straight back.
-   */
+  /** Erases only the active kid's saved progress & settings live without wiping siblings. */
   startFresh(): void {
-    eraseForFreshStart(localStorage);
-    location.reload();
+    this.profileService.resetActiveProfile();
+    this.confirmingReset.set(false);
+    this.audio.play('tap');
   }
 
   go(event: Event, href: string): void {

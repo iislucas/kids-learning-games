@@ -15,7 +15,8 @@ import { AppPathPatterns, Views } from '../../app.config';
 import { RoutingService } from '../../routing/routing.service';
 import { withParam } from '../../routing/routing.utils';
 import { AudioService } from '../../core/audio.service';
-import { storedSignal } from '../../core/stored-signal';
+import { ProfileService } from '../../core/profile.service';
+import { profiledSignal } from '../../core/stored-signal';
 import { BADGES, BadgeId } from '../../core/mastery';
 import { MasteryService } from '../../core/mastery.service';
 import { Prize } from '../../core/prizes';
@@ -31,6 +32,7 @@ import {
   isChallengeAvailable,
 } from '../../quiz/challenges';
 import { PackOptionsService } from '../../quiz/pack-options.service';
+import { ProfilePill } from '../../components/profile-pill/profile-pill';
 import { WalkSprite } from '../../components/walk-sprite/walk-sprite';
 import { WalkerSnow } from '../../components/walker-snow/walker-snow';
 import {
@@ -149,14 +151,16 @@ interface RegionView {
 @Component({
   selector: 'app-map-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [WalkSprite, WalkerSnow],
+  imports: [ProfilePill, WalkSprite, WalkerSnow],
   templateUrl: './map.page.html',
   styleUrl: './map.page.scss',
 })
 export class MapPage {
+  private readonly destroyRef = inject(DestroyRef);
   private readonly router: RoutingService<AppPathPatterns> =
     inject(RoutingService<AppPathPatterns>);
   private readonly audio = inject(AudioService);
+  private readonly profileService = inject(ProfileService);
   private readonly mastery = inject(MasteryService);
   private readonly progress = inject(ProgressService);
   private readonly media = inject(MediaService);
@@ -253,7 +257,11 @@ export class MapPage {
    * puts her back where she was after the games list, the settings, or
    * tomorrow, rather than at the crossroads every time.
    */
-  private readonly lastPosition = storedSignal<Point | null>('klg.mapAt', null);
+  private readonly lastPosition = profiledSignal<Point | null>(
+    'klg.mapAt',
+    null,
+    this.destroyRef,
+  );
 
   readonly position = signal<Point>(this.startingPoint());
   readonly facing = signal<Direction>('s');
@@ -267,9 +275,10 @@ export class MapPage {
    * the first time the map is opened and kept. A fresh start erases it with
    * everything else under `klg.`, so the next map rolls a new set.
    */
-  private readonly extraRolls = storedSignal<Record<string, ExtraRoll>>(
+  private readonly extraRolls = profiledSignal<Record<string, ExtraRoll>>(
     'klg.mapExtras',
     {},
+    this.destroyRef,
   );
 
   readonly extras = computed<ExtraView[]>(() => {
@@ -379,6 +388,7 @@ export class MapPage {
     return open ? this.mastery.recordFor(open.spot.challengeId) : null;
   });
 
+  readonly adventureHref = computed(() => this.router.hrefForView(Views.Adventure));
   readonly homeHref = computed(() => this.router.hrefForView(Views.Home));
   readonly prizesHref = computed(() => this.router.hrefForView(Views.Prizes));
   readonly settingsHref = computed(() => this.router.hrefForView(Views.Settings));
@@ -389,12 +399,22 @@ export class MapPage {
   readonly totalBadges = computed(() => this.layout.spots.length * BADGES.length);
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => {
+    this.destroyRef.onDestroy(() => {
       this.stopWalking();
       this.stopBouncers();
       this.stopWalkerSnow();
     });
     this.rollMissingExtras();
+
+    // Update saved map position & extras whenever the kid profile switches.
+    effect(() => {
+      this.profileService.activeId();
+      untracked(() => {
+        this.stopWalking();
+        this.rollMissingExtras();
+        this.position.set(this.startingPoint());
+      });
+    });
 
     // Start or stop occasional bouncing seasonal visitors (like snowmen).
     effect(() => {

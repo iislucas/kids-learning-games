@@ -1,5 +1,5 @@
 import { Injectable, computed } from '@angular/core';
-import { storedSignal } from './stored-signal';
+import { profiledSignal } from './stored-signal';
 import {
   Badge,
   BadgeId,
@@ -21,7 +21,7 @@ type MasteryState = Record<string, ChallengeRecord>;
  */
 @Injectable({ providedIn: 'root' })
 export class MasteryService {
-  private readonly state = storedSignal<MasteryState>('klg.mastery', {});
+  private readonly state = profiledSignal<MasteryState>('klg.mastery', {});
 
   readonly all = computed(() => this.state());
 

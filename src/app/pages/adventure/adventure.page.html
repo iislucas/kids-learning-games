@@ -1,0 +1,357 @@
+<div
+  class="adventure"
+  tabindex="0"
+  (keydown)="onKeyDown($event)"
+>
+  <app-confetti-burst [trigger]="confettiTrigger()" />
+
+  <header class="adv-bar">
+    <app-profile-pill />
+
+    <div class="adv-bar__right">
+      <button
+        class="pill"
+        type="button"
+        (click)="toggleSatchel()"
+        [attr.aria-label]="'Adventure satchel with ' + treasureCount() + ' treasures'"
+      >
+        <span aria-hidden="true">🎒</span><strong>{{ treasureCount() }}</strong>
+      </button>
+
+      <a
+        class="pill"
+        [href]="prizesHref()"
+        (click)="go($event, prizesHref())"
+        aria-label="Stars earned. Go to prizes."
+      >
+        <span aria-hidden="true">⭐</span><strong>{{ stars() }}</strong>
+      </a>
+
+      <a
+        class="pill pill--icon"
+        [href]="mapHref()"
+        (click)="go($event, mapHref())"
+        aria-label="Open exploration map"
+        >🗺️</a
+      >
+
+      <button
+        class="pill pill--icon"
+        type="button"
+        (click)="toggleSounds()"
+        [attr.aria-pressed]="soundsOn()"
+        [attr.aria-label]="soundsOn() ? 'Turn sound off' : 'Turn sound on'"
+      >
+        {{ soundsOn() ? '🔊' : '🔇' }}
+      </button>
+
+      <a
+        class="pill pill--icon"
+        [href]="settingsHref()"
+        (click)="go($event, settingsHref())"
+        aria-label="Settings"
+        >⚙️</a
+      >
+    </div>
+  </header>
+
+  <!-- Mountain Trail Elevation Signpost: kids choose Easier (downhill) or Harder (uphill). -->
+  <nav class="trail-signs" aria-label="Mountain trail difficulty">
+    <button
+      class="sign sign--down"
+      type="button"
+      [class.sign--nudge]="suggestion() === 'easier'"
+      [disabled]="!canGoEasier()"
+      (click)="goEasier()"
+      aria-label="Take the easier downhill trail"
+    >
+      <span aria-hidden="true">⬇️</span>
+      <span>Easier</span>
+    </button>
+
+    <div class="zone-badge">
+      <span class="zone-badge__title">
+        <span aria-hidden="true">{{ zone().emoji }}</span>
+        <strong>{{ zone().name }}</strong>
+      </span>
+      <span class="zone-badge__peaks" [attr.aria-label]="'Trail height ' + tier() + ' of 5'">
+        @for (z of zones; track z.tier) {
+          <span
+            class="peak-dot"
+            [class.peak-dot--lit]="z.tier <= tier()"
+          ></span>
+        }
+        <span class="zone-badge__alt">{{ zone().elevation }}</span>
+      </span>
+    </div>
+
+    <button
+      class="sign sign--up"
+      type="button"
+      [class.sign--nudge]="suggestion() === 'harder'"
+      [disabled]="!canGoHarder()"
+      (click)="goHarder()"
+      aria-label="Take the harder uphill trail"
+    >
+      <span>Harder</span>
+      <span aria-hidden="true">⬆️</span>
+    </button>
+  </nav>
+
+  <!-- Side-scrolling platform trail stage -->
+  <section
+    class="trail-stage"
+    [class.trail-stage--snowy]="isSnowy()"
+    [class.trail-stage--dark]="zone().darkSky"
+    [style.--sky-top]="zone().skyTop"
+    [style.--sky-bottom]="zone().skyBottom"
+    [style.--mt-far]="zone().mountainFar"
+    [style.--mt-near]="zone().mountainNear"
+    [style.--ground]="zone().ground"
+    [style.--path]="zone().path"
+    (click)="onStageTap()"
+  >
+    @if (tierBanner(); as banner) {
+      <div class="trail-banner" role="status">{{ banner }}</div>
+    }
+
+    @if (zone().darkSky) {
+      <div class="sky-stars" aria-hidden="true"></div>
+    }
+
+    <!-- Distant parallax mountain range -->
+    <div
+      class="parallax parallax--far"
+      aria-hidden="true"
+      [style.transform]="'translateX(' + farMountainOffset() + 'px)'"
+    ></div>
+
+    <!-- Closer parallax rolling hills -->
+    <div
+      class="parallax parallax--near"
+      aria-hidden="true"
+      [style.transform]="'translateX(' + nearMountainOffset() + 'px)'"
+    ></div>
+
+    <!-- Scrolling stepping-stone platforms -->
+    @for (plat of visiblePlatforms(); track plat.id) {
+      <div
+        class="ledge"
+        aria-hidden="true"
+        [style.left]="'calc(' + playerScreenX + '% + ' + plat.screenPx + 'px)'"
+        [style.bottom.px]="30 + plat.elevation"
+        [style.width.px]="plat.width"
+      ></div>
+    }
+
+    <!-- Floating collectible trail sparkles to jump for -->
+    @for (sp of visibleSparkles(); track sp.id) {
+      <span
+        class="trail-sparkle"
+        aria-hidden="true"
+        [style.left]="'calc(' + playerScreenX + '% + ' + sp.screenPx + 'px)'"
+        [style.bottom.px]="32 + sp.y"
+        >{{ sp.emoji }}</span
+      >
+    }
+
+    <!-- Ground path strip -->
+    <div class="trail-ground" aria-hidden="true">
+      <div
+        class="trail-ground__pebbles"
+        [style.transform]="'translateX(' + groundOffset() + 'px)'"
+      ></div>
+    </div>
+
+    <!-- Player character striding and hopping along the trail -->
+    <div
+      class="hero"
+      [style.left.%]="playerScreenX"
+      [style.bottom.px]="24 + stage().playerY"
+      [style.transform]="
+        'translateX(-50%) scale(' + playerScaleX() + ', ' + stage().squashY + ')'
+      "
+    >
+      <app-walk-sprite
+        [character]="character()"
+        direction="e"
+        [moving]="stage().walking"
+        [size]="84"
+      />
+    </div>
+
+    <!-- Encountered storybook creature -->
+    @if (encounter(); as enc) {
+      @if (creatureVisible()) {
+        <div
+          class="creature"
+          [class.creature--happy]="phase() === 'celebrating'"
+          [class.creature--frown]="phase() === 'frowning'"
+          [class.creature--leaving]="creatureLeaving()"
+          [style.left.%]="creatureScreenLeft()"
+        >
+          @if (phase() === 'puzzle') {
+            <span class="creature__mood" aria-hidden="true">❓</span>
+          } @else if (phase() === 'celebrating') {
+            <span class="creature__mood creature__mood--happy" aria-hidden="true">
+              {{ wonTreasure()?.emoji ?? '🎉' }}
+            </span>
+          } @else if (phase() === 'frowning') {
+            <span class="creature__mood creature__mood--frown" aria-hidden="true">
+              😔
+            </span>
+          }
+
+          <img
+            class="creature__sprite"
+            [src]="creatureSrc()"
+            [alt]="enc.creature.name + ', ' + enc.creature.title"
+          />
+        </div>
+      }
+    }
+  </section>
+
+  <!-- Encounter / Exploration Card -->
+  <section class="deck">
+    @if (!encounter()) {
+      <div class="card deck-card">
+        <h2>All subjects are switched off</h2>
+        <p class="hint">
+          Open the Games list to switch a topic back on, then come back to the trail!
+        </p>
+        <a
+          class="btn btn--block"
+          [href]="homeHref()"
+          (click)="go($event, homeHref())"
+          >Open games list 🎮</a
+        >
+      </div>
+    } @else if (phase() === 'exploring') {
+      <div class="card deck-card deck-card--explore">
+        <div class="explore-copy">
+          <h2>{{ zone().emoji }} {{ zone().tagline }}</h2>
+          <p class="hint">
+            Tap Jump to hop over stones and catch sparkles while you explore!
+            @if (stage().sparklesPicked > 0) {
+              · ✨ {{ stage().sparklesPicked }}
+            }
+          </p>
+        </div>
+        <div class="explore-actions">
+          <button class="btn btn--jump" type="button" (click)="jump()">
+            Jump ⬆️
+          </button>
+          <button
+            class="btn btn--ghost"
+            type="button"
+            (click)="walkToNextCreature()"
+          >
+            Next friend →
+          </button>
+        </div>
+      </div>
+    } @else if (encounter(); as enc) {
+      <div
+        class="card deck-card"
+        [style.--accent]="enc.creature.colour"
+      >
+        <div class="who-bar">
+          <span class="who-bar__tag">{{ enc.creature.name }}</span>
+          <span class="who-bar__role">{{ enc.creature.title }}</span>
+        </div>
+
+        @if (phase() === 'puzzle') {
+          <p class="who-say">{{ enc.creature.greeting }}</p>
+          @if (enc.question.instruction) {
+            <p class="puzzle-instruction">{{ enc.question.instruction }}</p>
+          }
+          <div class="puzzle-prompt">
+            <app-question-prompt [question]="enc.question" />
+          </div>
+
+          @switch (enc.question.kind) {
+            @case ('choice') {
+              <app-choice-answers
+                [question]="enc.question"
+                [answer]="choiceAnswer()"
+                [revealed]="false"
+                (answered)="answer($event)"
+              />
+            }
+            @case ('clock') {
+              <app-clock-answer
+                [question]="enc.question"
+                [answer]="clockAnswer()"
+                [revealed]="false"
+                (answered)="answer($event)"
+              />
+            }
+          }
+        } @else if (phase() === 'celebrating') {
+          <div class="outcome outcome--good" role="status">
+            <p class="outcome__line">{{ enc.creature.happyLine }}</p>
+            @if (wonTreasure(); as treasure) {
+              <div class="gift">
+                <span class="gift__emoji" aria-hidden="true">{{ treasure.emoji }}</span>
+                <div>
+                  <strong>{{ treasure.name }}</strong>
+                  <span class="hint">
+                    Added to your satchel · +{{ starsJustWon() }} ⭐
+                  </span>
+                </div>
+              </div>
+            }
+            @for (prize of wonPrizes(); track prize.id) {
+              <p class="prize-note">
+                <span aria-hidden="true">{{ prize.emoji }}</span> New prize unlocked:
+                <strong>{{ prize.name }}</strong>!
+              </p>
+            }
+            <button
+              class="btn btn--block"
+              type="button"
+              (click)="walkToNextCreature()"
+            >
+              Walk on →
+            </button>
+          </div>
+        } @else if (phase() === 'frowning') {
+          <div class="outcome outcome--frown" role="status">
+            <p class="outcome__line">😔 {{ enc.creature.frownLine }}</p>
+            @if (enc.question.explanation) {
+              <p class="outcome__hint">{{ enc.question.explanation }}</p>
+            }
+            @switch (enc.question.kind) {
+              @case ('choice') {
+                <app-choice-answers
+                  [question]="enc.question"
+                  [answer]="choiceAnswer()"
+                  [revealed]="true"
+                />
+              }
+              @case ('clock') {
+                <app-clock-answer
+                  [question]="enc.question"
+                  [answer]="clockAnswer()"
+                  [revealed]="true"
+                />
+              }
+            }
+            <button
+              class="btn btn--block"
+              type="button"
+              (click)="walkToNextCreature()"
+            >
+              Keep exploring →
+            </button>
+          </div>
+        }
+      </div>
+    }
+  </section>
+
+  @if (showSatchel()) {
+    <app-adventure-satchel [groups]="satchel()" (closed)="toggleSatchel()" />
+  }
+</div>

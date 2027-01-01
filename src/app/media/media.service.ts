@@ -1,5 +1,5 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { readJson, removeKey, storedSignal, writeJson } from '../core/stored-signal';
+import { profiledSignal, readJson, removeKey, writeJson } from '../core/stored-signal';
 import { ThemeService } from '../core/theme.service';
 import { applyThemeToCharacter } from '../core/themes';
 import { assetUrl, defaultMediaPack } from './default-pack';
@@ -37,11 +37,11 @@ export class MediaService {
    *
    * The pack carries an `activeCharacterId` too, but that belongs to the pack —
    * it travels with an export. Choosing between the characters that ship with
-   * the game is a preference of *this device*, and storing it here means
+   * the game is a preference of *this kid's profile*, and storing it here means
    * picking one does not write a whole pack override and light up "you are
    * using custom media".
    */
-  private readonly chosenCharacterId = storedSignal<string>('klg.character', '');
+  private readonly chosenCharacterId = profiledSignal<string>('klg.character', '');
 
   readonly characters = computed(() => {
     const theme = this.themeService.theme();
