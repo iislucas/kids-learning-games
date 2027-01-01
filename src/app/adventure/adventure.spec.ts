@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { Rng } from '../core/rng';
+import { questionProblems } from '../quiz/game-kinds';
 import { findPack } from '../quiz/pack-registry';
 import { defaultSelection } from '../quiz/question.types';
 import { CREATURES, pickTreasure } from './creatures';
@@ -10,6 +11,7 @@ import {
   TRAIL_ZONES,
   TrailTier,
   emptyAdventureHistory,
+  levelForPackAtTier,
   pickNextEncounter,
   recordEncounterOutcome,
   satchelByCreature,
@@ -43,11 +45,25 @@ describe('adventure creatures and Mountain Trail curriculum', () => {
         const enc = pickNextEncounter(history, rng);
         expect(enc).not.toBeNull();
         expect(enc!.creature.id).not.toBe(lastCreatureId);
-        expect(enc!.question.prompt.length).toBeGreaterThan(0);
+        expect(questionProblems(enc!.question)).toEqual([]);
         lastCreatureId = enc!.creature.id;
         history = recordEncounterOutcome(history, enc!.creature.id, true);
       }
     }
+  });
+
+  it('progresses Word Play from alphabet to guided letter-building to full spelling across tiers', () => {
+    const english = findPack('english')!;
+    const selection = defaultSelection(english);
+    const rng = new Rng(77);
+    const kindsByTier = TRAIL_ZONES.map((zone) => {
+      const level = levelForPackAtTier(english, zone.tier as TrailTier, selection);
+      expect(level).not.toBeNull();
+      const q = english.generate(level!, rng, selection);
+      expect(questionProblems(q)).toEqual([]);
+      return q.kind;
+    });
+    expect(kindsByTier).toEqual(['choice', 'spell', 'spell', 'choice', 'choice']);
   });
 
   it('respects pack options when a subject is switched off', () => {

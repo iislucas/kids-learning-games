@@ -313,6 +313,15 @@
                 (answered)="answer($event)"
               />
             }
+            @case ('spell') {
+              <app-spell-answer
+                [question]="enc.question"
+                [answer]="spellAnswer()"
+                [revealed]="false"
+                [missedPulse]="missedPulse()"
+                (answered)="answer($event)"
+              />
+            }
           }
 
           @if (attempts() > 0) {
@@ -380,6 +389,13 @@
                 <app-clock-answer
                   [question]="enc.question"
                   [answer]="clockAnswer()"
+                  [revealed]="true"
+                />
+              }
+              @case ('spell') {
+                <app-spell-answer
+                  [question]="enc.question"
+                  [answer]="spellAnswer()"
                   [revealed]="true"
                 />
               }

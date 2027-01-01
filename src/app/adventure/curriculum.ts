@@ -137,18 +137,18 @@ export function clampTier(tier: number): TrailTier {
  * Target pack level for each (Mountain Trail tier, packId).
  *
  * Designed as a smooth progressive curriculum across all six subjects:
- * - Tier 1: counting to 5, adding to 10, o'clock/half past, missing letters, basic French, science.
- * - Tier 2: counting to 10, adding to 20, o'clock/half past, spelling, say in French, science.
- * - Tier 3: counting to 20, taking away, quarter hours, rhymes, French numbers, science.
- * - Tier 4: mixed sums, every 5 minutes, tricky words, le/la, counting to 20, science.
- * - Tier 5: times tables, to the minute, tricky words, le/la, science.
+ * - Tier 1: counting to 5, adding to 10, o'clock/half past, alphabet letters, basic French, science.
+ * - Tier 2: counting to 10, adding to 20, o'clock/half past, guided letter picking, say in French, science.
+ * - Tier 3: counting to 20, taking away, quarter hours, building words, French numbers, science.
+ * - Tier 4: mixed sums, every 5 minutes, full spelling, le/la, counting to 20, science.
+ * - Tier 5: times tables, to the minute, tricky sight words, le/la, science.
  */
 const CURRICULUM_TABLE: Record<TrailTier, Partial<Record<string, number>>> = {
   1: { counting: 1, maths: 1, clock: 1, english: 1, french: 1, science: 1 },
-  2: { counting: 2, maths: 2, clock: 1, english: 2, french: 2, science: 1 },
-  3: { counting: 3, maths: 3, clock: 2, english: 3, french: 3, science: 1 },
-  4: { counting: 3, maths: 4, clock: 3, english: 4, french: 4, science: 1 },
-  5: { maths: 5, clock: 4, english: 4, french: 4, science: 1 },
+  2: { counting: 2, maths: 2, clock: 1, english: 3, french: 2, science: 1 },
+  3: { counting: 3, maths: 3, clock: 2, english: 4, french: 3, science: 1 },
+  4: { counting: 3, maths: 4, clock: 3, english: 5, french: 4, science: 1 },
+  5: { maths: 5, clock: 4, english: 7, french: 4, science: 1 },
 };
 
 export interface AdventureHistory {

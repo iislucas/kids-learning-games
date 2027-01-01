@@ -1,6 +1,16 @@
 import { Rng } from '../core/rng';
 import { ClockTime, MinuteStep } from './clock-time';
 
+/** Spoken audio cues read aloud when a question appears or the speaker button is tapped. */
+export interface QuestionSpeech {
+  /** Words or individual letters spoken in order with short pauses. */
+  utterances: string[];
+  /** BCP-47 language tag (defaults to 'en-GB'). */
+  lang?: string;
+  /** Accessible / visible label for the replay button, e.g. "Hear it". */
+  label?: string;
+}
+
 /**
  * What every question shows, whatever kind of answer it wants: the words, the
  * picture, the things to count or a clock face, and what to say after a wrong
@@ -31,6 +41,8 @@ export interface QuestionBase {
    * wrong answer the five-minute helper numbers light up around the rim.
    */
   clock?: ClockTime;
+  /** Optional spoken prompt played aloud (and replayable with a speaker button). */
+  speech?: QuestionSpeech;
   /** Shown after a wrong answer to teach rather than just mark. */
   explanation?: string;
 }
@@ -65,6 +77,30 @@ export interface ClockAnswer {
 }
 
 /**
+ * Build a word by tapping letter tiles into slots. Supports both guided
+ * "pick the missing letters" (some slots pre-filled) and full unscramble
+ * (all slots empty, word's letters shuffled in the tray).
+ */
+export interface SpellQuestion extends QuestionBase {
+  kind: 'spell';
+  /** The target word to build, e.g. "cat". */
+  word: string;
+  /**
+   * One entry per letter of `word`: a fixed stepping-stone letter already
+   * locked in place, or `null` for a blank slot the player must fill.
+   */
+  slots: (string | null)[];
+  /** Tappable letter tiles in display order (all missing letters + optional distractors). */
+  tiles: string[];
+}
+
+export interface SpellAnswer {
+  kind: 'spell';
+  /** The completed word built from fixed letters and placed tiles. */
+  word: string;
+}
+
+/**
  * Every kind of question a game can ask, told apart by `kind`.
  *
  * A new kind — typing the answer, putting things in order — is a new member
@@ -72,10 +108,10 @@ export interface ClockAnswer {
  * component that takes the answer. The round, the stars, the retry after a
  * wrong answer and the map all work on any kind without knowing which.
  */
-export type Question = ChoiceQuestion | ClockQuestion;
+export type Question = ChoiceQuestion | ClockQuestion | SpellQuestion;
 
 /** What the player gave in reply, one member per kind of question. */
-export type Answer = ChoiceAnswer | ClockAnswer;
+export type Answer = ChoiceAnswer | ClockAnswer | SpellAnswer;
 
 export type QuestionKind = Question['kind'];
 
@@ -292,6 +328,7 @@ export function makeChoice(
     emoji?: string;
     picture?: string;
     pictureLabel?: string;
+    speech?: QuestionSpeech;
     explanation?: string;
   },
 ): ChoiceQuestion {
@@ -304,6 +341,7 @@ export function makeChoice(
     emoji: parts.emoji,
     picture: parts.picture,
     pictureLabel: parts.pictureLabel,
+    speech: parts.speech,
     explanation: parts.explanation,
     choices,
     correctIndex: choices.indexOf(parts.correct),

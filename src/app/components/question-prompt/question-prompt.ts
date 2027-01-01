@@ -1,11 +1,14 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { AudioService } from '../../core/audio.service';
+import { SpeechService } from '../../core/speech.service';
 import { MediaService } from '../../media/media.service';
 import { QuestionBase } from '../../quiz/question.types';
 import { ClockFace } from '../clock-face/clock-face';
 
 /**
  * What a question shows, for any kind of question: things to count, a clock
- * face, a drawn picture, or the prompt text — in that order of preference.
+ * face, a drawn picture, or the prompt text — plus an optional speaker button
+ * when the question can be read aloud.
  *
  * Shared by every kind, because what is being asked is independent of how it
  * is answered. With `numbered`, the teaching view appears after a wrong answer:
@@ -45,11 +48,26 @@ import { ClockFace } from '../clock-face/clock-face';
       @if (picture(); as src) {
         <img
           class="picture"
+          [class.picture--compact]="showPromptText() || !!question().speech"
           [src]="src"
           [attr.alt]="question().instruction ?? 'The picture to answer'"
         />
-      } @else {
+      }
+      @if (showPromptText()) {
         <p class="prompt">{{ question().prompt }}</p>
+      }
+      @if (question().speech; as spoken) {
+        <button
+          type="button"
+          class="speakbtn"
+          [class.speakbtn--speaking]="speaking()"
+          [disabled]="!soundsEnabled()"
+          [attr.aria-label]="spoken.label ?? 'Hear it again'"
+          (click)="hear()"
+        >
+          <span class="speakbtn__icon" aria-hidden="true">{{ soundsEnabled() ? '🔊' : '🔇' }}</span>
+          <span>{{ soundsEnabled() ? (spoken.label ?? 'Hear it') : 'Sound off' }}</span>
+        </button>
       }
     }
   `,
@@ -60,9 +78,13 @@ import { ClockFace } from '../clock-face/clock-face';
 
     .picture {
       display: block;
-      width: min(180px, 46vw);
+      width: min(176px, 44vw);
       height: auto;
       margin: 4px auto 0;
+    }
+
+    .picture--compact {
+      width: min(104px, 28vw);
     }
 
     .clock {
@@ -72,11 +94,50 @@ import { ClockFace } from '../clock-face/clock-face';
     }
 
     .prompt {
-      margin: 2px 0 0;
+      margin: 4px 0 0;
       font-size: clamp(1.45rem, 7vw, 2.25rem);
       font-weight: 800;
       line-height: 1.15;
       word-break: break-word;
+    }
+
+    .speakbtn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      margin: 6px auto 0;
+      min-height: 44px;
+      padding: 6px 16px;
+      border-radius: 999px;
+      background: rgba(122, 92, 240, 0.1);
+      color: var(--ink);
+      font-size: 0.9rem;
+      font-weight: 800;
+      white-space: nowrap;
+      box-shadow: 0 3px 0 var(--line);
+      transition: transform 0.08s ease, box-shadow 0.08s ease, background 0.15s ease;
+
+      &:active:not(:disabled) {
+        transform: translateY(3px);
+        box-shadow: none;
+      }
+
+      &:disabled {
+        opacity: 0.55;
+        cursor: default;
+      }
+    }
+
+    .speakbtn--speaking {
+      background: rgba(31, 169, 122, 0.16);
+      color: var(--good-dark);
+      box-shadow: 0 3px 0 rgba(31, 169, 122, 0.35);
+    }
+
+    .speakbtn__icon {
+      font-size: 1.1rem;
+      line-height: 1;
     }
 
     .things {
@@ -112,6 +173,8 @@ import { ClockFace } from '../clock-face/clock-face';
 })
 export class QuestionPrompt {
   private readonly media = inject(MediaService);
+  private readonly audio = inject(AudioService);
+  private readonly speech = inject(SpeechService);
 
   readonly question = input.required<QuestionBase>();
   /**
@@ -121,6 +184,9 @@ export class QuestionPrompt {
    */
   readonly numbered = input(false);
 
+  readonly soundsEnabled = this.audio.soundsEnabled;
+  readonly speaking = this.speech.speaking;
+
   /**
    * The drawing for this question, when the media pack has one. Spelling asks
    * "how do you write this?", so the picture *is* the question.
@@ -128,6 +194,17 @@ export class QuestionPrompt {
   readonly picture = computed(() => {
     const id = this.question().picture;
     return id ? (this.media.picture(id) ?? null) : null;
+  });
+
+  /**
+   * Show the text prompt when there is no picture, OR when the prompt carries
+   * real text beyond the emoji stand-in (like `c _ t` in Missing letter).
+   */
+  readonly showPromptText = computed(() => {
+    const q = this.question();
+    if (!this.picture()) return true;
+    const prompt = q.prompt.trim();
+    return prompt.length > 0 && prompt !== q.emoji;
   });
 
   /** The things to count, one entry each, numbered from 1. */
@@ -139,4 +216,10 @@ export class QuestionPrompt {
       emoji: count.emoji,
     }));
   });
+
+  hear(): void {
+    const spoken = this.question().speech;
+    if (!spoken) return;
+    this.speech.speak(spoken);
+  }
 }
