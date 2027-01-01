@@ -11,6 +11,7 @@ import {
 import { AppPathPatterns, Views } from '../../app.config';
 import { RoutingService } from '../../routing/routing.service';
 import { AudioService } from '../../core/audio.service';
+import { SpeechService } from '../../core/speech.service';
 import { ProfileService } from '../../core/profile.service';
 import { ProgressService } from '../../core/progress.service';
 import { Prize } from '../../core/prizes';
@@ -40,9 +41,12 @@ import { ClockAnswerInput } from '../../components/clock-answer/clock-answer';
 import { ConfettiBurst } from '../../components/confetti-burst/confetti-burst';
 import { ProfilePill } from '../../components/profile-pill/profile-pill';
 import { QuestionPrompt } from '../../components/question-prompt/question-prompt';
+import { SpellAnswerInput } from '../../components/spell-answer/spell-answer';
 import { WalkSprite } from '../../components/walk-sprite/walk-sprite';
 
 export type AdventurePhase = 'exploring' | 'puzzle' | 'celebrating' | 'frowning';
+
+const AUTO_SPEAK_DELAY_MS = 240;
 
 /**
  * Mountain Trail Adventure mode — the default home experience.
@@ -67,6 +71,7 @@ export type AdventurePhase = 'exploring' | 'puzzle' | 'celebrating' | 'frowning'
     QuestionPrompt,
     ChoiceAnswers,
     ClockAnswerInput,
+    SpellAnswerInput,
     ConfettiBurst,
   ],
   templateUrl: './adventure.page.html',
@@ -76,6 +81,7 @@ export class AdventurePage {
   private readonly router: RoutingService<AppPathPatterns> =
     inject(RoutingService<AppPathPatterns>);
   private readonly audio = inject(AudioService);
+  private readonly speech = inject(SpeechService);
   private readonly profileService = inject(ProfileService);
   private readonly progress = inject(ProgressService);
   private readonly media = inject(MediaService);
@@ -118,6 +124,7 @@ export class AdventurePage {
   private lastFrameAt = 0;
   private leaveTimer: ReturnType<typeof setTimeout> | null = null;
   private bannerTimer: ReturnType<typeof setTimeout> | null = null;
+  private speechTimer: ReturnType<typeof setTimeout> | null = null;
 
   /** Screen positions computed from `worldX` for smooth side-scrolling parallax. */
   readonly farMountainOffset = computed(() => -((this.stage().worldX * 0.18) % 360));
@@ -182,16 +189,39 @@ export class AdventurePage {
     return a?.kind === 'clock' ? a : null;
   });
 
+  readonly spellAnswer = computed(() => {
+    const a = this.givenAnswer();
+    return a?.kind === 'spell' ? a : null;
+  });
+
   constructor() {
     inject(DestroyRef).onDestroy(() => {
       this.stopLoop();
       this.clearTimers();
+      this.stopSpeech();
     });
 
     // React cleanly whenever the active kid profile switches (including on first boot).
     effect(() => {
       this.profileService.activeId();
       untracked(() => this.beginFreshTrail());
+    });
+
+    // Speak spoken prompts aloud when a creature's puzzle opens, and stop
+    // immediately when answering, walking away, or opening the satchel.
+    effect(() => {
+      const phase = this.phase();
+      const enc = this.encounter();
+      const satchelOpen = this.showSatchel();
+      untracked(() => {
+        this.stopSpeech();
+        if (satchelOpen || phase !== 'puzzle' || !enc?.question.speech) return;
+        const spoken = enc.question.speech;
+        this.speechTimer = setTimeout(() => {
+          this.speechTimer = null;
+          this.speech.speak(spoken);
+        }, AUTO_SPEAK_DELAY_MS);
+      });
     });
   }
 
@@ -306,6 +336,7 @@ export class AdventurePage {
     const enc = this.encounter();
     if (!enc) return;
 
+    this.stopSpeech();
     this.givenAnswer.set(reply);
     const right = isCorrect(enc.question, reply);
     this.streak = right ? this.streak + 1 : 0;
@@ -418,5 +449,11 @@ export class AdventurePage {
     this.leaveTimer = null;
     if (this.bannerTimer !== null) clearTimeout(this.bannerTimer);
     this.bannerTimer = null;
+  }
+
+  private stopSpeech(): void {
+    if (this.speechTimer !== null) clearTimeout(this.speechTimer);
+    this.speechTimer = null;
+    this.speech.cancel();
   }
 }
