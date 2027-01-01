@@ -148,13 +148,22 @@
   padding: 10px 0;
 }
 
-/* She is the one asking, so her name sits with her. */
+/* She is the one asking, so her name and hint-mode pill sit with her.
+   Tapping her switches between easier (showing answers) and harder (find it). */
 .stage__who {
   flex: 0 0 auto;
   margin-left: -14px;
+  padding: 0;
   display: grid;
   justify-items: center;
-  gap: 2px;
+  gap: 4px;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  transition: transform 0.1s ease;
+
+  &:active {
+    transform: scale(0.96);
+  }
 }
 
 .stage__name {
@@ -164,6 +173,29 @@
   box-shadow: 0 2px 0 var(--line);
   font-size: 0.8rem;
   font-weight: 800;
+}
+
+.stage__mode {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 82px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #fff4cc;
+  color: #6b4c00;
+  box-shadow: 0 3px 0 #e5c465;
+  font-size: 0.76rem;
+  font-weight: 800;
+  line-height: 1.25;
+  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.stage__mode--find {
+  background: var(--accent, var(--brand));
+  color: #fff;
+  box-shadow: 0 3px 0 rgba(44, 36, 64, 0.25);
 }
 
 /* The question itself is drawn by <app-question-prompt>, and the answer buttons
@@ -204,6 +236,25 @@
   visibility: hidden;
 }
 
+.bubble__nudge {
+  margin: 0 0 2px;
+  font-size: 0.95rem;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.bubble__nudge--empty {
+  visibility: hidden;
+}
+
+.bubble__nudge--missed {
+  color: var(--bad);
+}
+
+.bubble__nudge--retry {
+  color: var(--accent, var(--brand));
+}
+
 .bubble__instruction {
   margin: 0;
   font-size: 0.9rem;
@@ -230,6 +281,11 @@
 
 .bubble__prompt--bad {
   color: var(--bad);
+}
+
+.bubble__prompt--hint {
+  color: var(--accent, var(--brand));
+  font-size: clamp(1.3rem, 6vw, 2rem);
 }
 
 .prizewon,

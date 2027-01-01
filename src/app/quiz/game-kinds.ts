@@ -44,6 +44,15 @@ export interface GameKind<Q extends Question = Question, A extends Answer = Answ
 
   /** Said under the explanation after a wrong answer, before the retry. */
   retryHint: string;
+
+  /** Whether two answers represent the same submission. */
+  sameAnswer(a: A, b: A): boolean;
+
+  /**
+   * Whether a wrong answer is eliminated and ignored if submitted again in
+   * find-it mode (choices are crossed off; clock hands can always be re-checked).
+   */
+  eliminatesWrong: boolean;
 }
 
 export const choiceKind: GameKind<ChoiceQuestion, ChoiceAnswer> = {
@@ -78,6 +87,10 @@ export const choiceKind: GameKind<ChoiceQuestion, ChoiceAnswer> = {
   },
 
   retryHint: 'The green one is right — try it!',
+
+  sameAnswer: (a, b) => a.index === b.index,
+
+  eliminatesWrong: true,
 };
 
 export const clockKind: GameKind<ClockQuestion, ClockAnswer> = {
@@ -133,6 +146,14 @@ export const clockKind: GameKind<ClockQuestion, ClockAnswer> = {
   },
 
   retryHint: 'Move the hands to match the green ones!',
+
+  sameAnswer: (a, b) =>
+    sameClockTime(
+      { hours: a.hours, minutes: a.minutes },
+      { hours: b.hours, minutes: b.minutes },
+    ),
+
+  eliminatesWrong: false,
 };
 
 type GameKindMap = {
@@ -153,6 +174,24 @@ export function retryHintFor(question: Question): string {
       return choiceKind.retryHint;
     case 'clock':
       return clockKind.retryHint;
+  }
+}
+
+export function eliminatesWrong(question: Question): boolean {
+  switch (question.kind) {
+    case 'choice':
+      return choiceKind.eliminatesWrong;
+    case 'clock':
+      return clockKind.eliminatesWrong;
+  }
+}
+
+export function sameAnswer(question: Question, a: Answer, b: Answer): boolean {
+  switch (question.kind) {
+    case 'choice':
+      return a.kind === 'choice' && b.kind === 'choice' && choiceKind.sameAnswer(a, b);
+    case 'clock':
+      return a.kind === 'clock' && b.kind === 'clock' && clockKind.sameAnswer(a, b);
   }
 }
 

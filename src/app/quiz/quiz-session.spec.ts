@@ -266,6 +266,121 @@ describe('QuizSession', () => {
     expect(session.correctCount).toBe(9);
     expect(session.earnedLevelUp).toBe(true);
   });
+
+  // ── find-it mode (revealOnWrong: false) ──
+
+  it('stays in asking phase on a wrong choice in find-it mode and tracks tried wrongs', () => {
+    const session = new QuizSession(stubPack, 1, 10, 1);
+
+    const first = session.answer(pick(1), { revealOnWrong: false });
+    expect(first).toEqual({ wasCorrect: false, streak: 0, isFirstAttempt: true });
+
+    const afterMiss = session.snapshot();
+    expect(afterMiss.phase).toBe('asking');
+    expect(afterMiss.awaitingRetry).toBe(false);
+    expect(afterMiss.attempts).toBe(1);
+    expect(afterMiss.wrongAnswers).toEqual([pick(1)]);
+    expect(afterMiss.hintUsed).toBe(false);
+    expect(afterMiss.retryState).toBe('missed');
+    expect(afterMiss.questionNumber).toBe(1);
+
+    // Tapping the same already-eliminated choice again is ignored.
+    expect(session.answer(pick(1), { revealOnWrong: false })).toBeNull();
+    expect(session.snapshot().attempts).toBe(1);
+
+    // Trying a different wrong choice stays in asking and adds it to wrongAnswers.
+    const second = session.answer(pick(2), { revealOnWrong: false });
+    expect(second).toEqual({ wasCorrect: false, streak: 0, isFirstAttempt: false });
+    expect(session.snapshot().wrongAnswers).toEqual([pick(1), pick(2)]);
+    expect(session.snapshot().phase).toBe('asking');
+
+    // Picking the right choice immediately moves to revealing and then next question.
+    const third = session.answer(pick(0), { revealOnWrong: false });
+    expect(third).toEqual({ wasCorrect: true, streak: 0, isFirstAttempt: false });
+    expect(session.snapshot().phase).toBe('revealing');
+    expect(session.snapshot().awaitingRetry).toBe(false);
+    expect(session.snapshot().hintUsed).toBe(false);
+
+    // First-attempt scoring still recorded the miss.
+    expect(session.correctCount).toBe(0);
+    expect(session.answers).toHaveLength(1);
+    expect(session.answers[0].wasCorrect).toBe(false);
+
+    session.advance();
+    const next = session.snapshot();
+    expect(next.questionNumber).toBe(2);
+    expect(next.wrongAnswers).toEqual([]);
+    expect(next.retryState).toBeNull();
+    expect(next.attempts).toBe(0);
+  });
+
+  it('opens the teaching reveal on request via revealHint() only after a mistake', () => {
+    const session = new QuizSession(stubPack, 1, 10, 1);
+
+    // Cannot ask for a hint before trying.
+    expect(session.revealHint()).toBe(false);
+
+    session.answer(pick(1), { revealOnWrong: false });
+    expect(session.revealHint()).toBe(true);
+
+    const revealing = session.snapshot();
+    expect(revealing.phase).toBe('revealing');
+    expect(revealing.awaitingRetry).toBe(true);
+    expect(revealing.showingRequestedHint).toBe(true);
+    expect(revealing.hintUsed).toBe(true);
+    expect(revealing.answer).toEqual(pick(1));
+
+    // Leaving the hint returns to asking on the same question with wrong choices kept.
+    session.advance();
+    const back = session.snapshot();
+    expect(back.phase).toBe('asking');
+    expect(back.questionNumber).toBe(1);
+    expect(back.retryState).toBe('hinted');
+    expect(back.hintUsed).toBe(true);
+    expect(back.wrongAnswers).toEqual([pick(1)]);
+
+    // Answering right now advances and clears hintUsed for the next question.
+    session.answer(pick(0), { revealOnWrong: false });
+    expect(session.snapshot().hintUsed).toBe(true);
+    session.advance();
+    expect(session.snapshot().questionNumber).toBe(2);
+    expect(session.snapshot().hintUsed).toBe(false);
+  });
+
+  it('lets a clock question be re-checked in find-it mode even at the same wrong time', () => {
+    const clockPack: QuestionPack = {
+      ...stubPack,
+      id: 'stub-clock',
+      generate: (): Question => ({
+        kind: 'clock',
+        instruction: 'Set the clock to',
+        prompt: 'half past 3',
+        target: { hours: 3, minutes: 30 },
+        start: { hours: 12, minutes: 0 },
+        minuteStep: 15,
+      }),
+    };
+    const session = new QuizSession(clockPack, 1, 5, 1);
+    const wrong = { kind: 'clock' as const, hours: 3, minutes: 15 };
+
+    expect(session.answer(wrong, { revealOnWrong: false })).toMatchObject({
+      wasCorrect: false,
+      isFirstAttempt: true,
+    });
+    expect(session.snapshot().phase).toBe('asking');
+
+    // Re-checking the same time on a clock still gives feedback rather than silently ignoring.
+    expect(session.answer(wrong, { revealOnWrong: false })).toMatchObject({
+      wasCorrect: false,
+      isFirstAttempt: false,
+    });
+    expect(session.snapshot().attempts).toBe(2);
+
+    // Asking for "Show me" reveals the target against the last wrong time.
+    expect(session.revealHint()).toBe(true);
+    expect(session.snapshot().phase).toBe('revealing');
+    expect(session.snapshot().answer).toEqual(wrong);
+  });
 });
 
 /**

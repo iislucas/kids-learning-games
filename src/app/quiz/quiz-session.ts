@@ -1,5 +1,5 @@
 import { Rng } from '../core/rng';
-import { isCorrect, questionKey } from './game-kinds';
+import { eliminatesWrong, isCorrect, questionKey, sameAnswer } from './game-kinds';
 import {
   Answer,
   PackSelection,
@@ -28,6 +28,15 @@ export interface AnswerResult {
   isFirstAttempt: boolean;
 }
 
+export interface AnswerOptions {
+  /**
+   * When true (default), a wrong answer enters the teaching reveal showing the
+   * right answer before retrying. When false (find-it mode), the session stays
+   * in the `asking` phase so she can keep looking right away.
+   */
+  revealOnWrong?: boolean;
+}
+
 export interface QuizSnapshot {
   phase: QuizPhase;
   question: Question;
@@ -41,6 +50,18 @@ export interface QuizSnapshot {
   awaitingRetry: boolean;
   /** How many times the current question has been answered. */
   attempts: number;
+  /** Wrong answers already tried on the current question (in find-it mode). */
+  wrongAnswers: readonly Answer[];
+  /** True once a teaching reveal (auto or via "Show me") was shown for this question. */
+  hintUsed: boolean;
+  /** True while the current reveal was opened via `revealHint()` ("Show me"). */
+  showingRequestedHint: boolean;
+  /**
+   * Context while in `asking` after at least one wrong attempt:
+   * - `'missed'`: she just tried a wrong answer in find-it mode ("Ooh, not quite!")
+   * - `'hinted'`: she just returned from a teaching reveal ("Have another go!")
+   */
+  retryState: 'missed' | 'hinted' | null;
 }
 
 /** How many times to re-draw before accepting a repeat of the last question. */
@@ -56,10 +77,11 @@ const MAX_REDRAWS = 12;
  * line gives a natural stopping point and something to celebrate, which is
  * better for a seven-year-old than a session that just trails off.
  *
- * A wrong answer does not skip ahead. The correct choice is shown, then the
- * same question comes back to be answered properly — the point is to learn the
- * answer, not to be marked on it. That retry earns nothing, so a wrong answer
- * still costs the streak.
+ * A wrong answer does not skip ahead. In helper mode the correct choice is
+ * shown, then the same question comes back to be answered properly; in find-it
+ * mode the tried wrong choice is dimmed and she keeps looking right away (with
+ * `revealHint()` available if she asks for help). Retries earn nothing, so a
+ * wrong answer still costs the streak.
  */
 export class QuizSession {
   private readonly rng: Rng;
@@ -69,6 +91,10 @@ export class QuizSession {
   private given: Answer | null = null;
   private awaitingRetry = false;
   private attempts = 0;
+  private wrongAnswers: Answer[] = [];
+  private hintUsed = false;
+  private showingRequestedHint = false;
+  private retryState: 'missed' | 'hinted' | null = null;
   /** Identity of the previous question, to avoid drawing it twice running. */
   private lastKey: string | null = null;
 
@@ -135,16 +161,30 @@ export class QuizSession {
       answer: this.given,
       awaitingRetry: this.awaitingRetry,
       attempts: this.attempts,
+      wrongAnswers: [...this.wrongAnswers],
+      hintUsed: this.hintUsed,
+      showingRequestedHint: this.showingRequestedHint,
+      retryState: this.retryState,
     };
   }
 
   /**
    * Records an answer. Returns null if the tap should be ignored — a second tap
-   * while the result is showing, or after the round is over. Without this
-   * guard, an excited child mashing buttons inflates the streak.
+   * while the result is showing, an already-eliminated choice in find-it mode,
+   * or after the round is over. Without this guard, an excited child mashing
+   * buttons inflates the streak.
    */
-  answer(answer: Answer): AnswerResult | null {
+  answer(answer: Answer, options?: AnswerOptions): AnswerResult | null {
     if (this.phase !== 'asking') return null;
+
+    const revealOnWrong = options?.revealOnWrong ?? true;
+    if (
+      !revealOnWrong &&
+      eliminatesWrong(this.current) &&
+      this.wrongAnswers.some((prev) => sameAnswer(this.current, prev, answer))
+    ) {
+      return null;
+    }
 
     const wasCorrect = isCorrect(this.current, answer);
     const isFirstAttempt = this.attempts === 0;
@@ -162,11 +202,49 @@ export class QuizSession {
       });
     }
 
-    this.given = answer;
-    this.phase = 'revealing';
-    this.awaitingRetry = !wasCorrect;
+    if (wasCorrect) {
+      this.given = answer;
+      this.phase = 'revealing';
+      this.awaitingRetry = false;
+      this.showingRequestedHint = false;
+      this.retryState = null;
+    } else if (revealOnWrong) {
+      this.given = answer;
+      this.phase = 'revealing';
+      this.awaitingRetry = true;
+      this.hintUsed = true;
+      this.showingRequestedHint = false;
+      this.retryState = null;
+    } else {
+      // Find-it mode: record the miss and stay in `asking` so she can try
+      // another answer right away without a "Try again" pause.
+      if (!this.wrongAnswers.some((prev) => sameAnswer(this.current, prev, answer))) {
+        this.wrongAnswers.push(answer);
+      }
+      this.given = null;
+      this.phase = 'asking';
+      this.awaitingRetry = false;
+      this.showingRequestedHint = false;
+      this.retryState = 'missed';
+    }
 
     return { wasCorrect, streak: this.streak, isFirstAttempt };
+  }
+
+  /**
+   * Opens the teaching reveal on request ("Show me 💡") after a wrong attempt
+   * in find-it mode. Advancing from it returns to the same question so she
+   * still enters the right answer herself.
+   */
+  revealHint(): boolean {
+    if (this.phase !== 'asking' || this.attempts === 0) return false;
+    this.given = this.wrongAnswers[this.wrongAnswers.length - 1] ?? null;
+    this.phase = 'revealing';
+    this.awaitingRetry = true;
+    this.hintUsed = true;
+    this.showingRequestedHint = true;
+    this.retryState = null;
+    return true;
   }
 
   /**
@@ -179,6 +257,8 @@ export class QuizSession {
     if (this.awaitingRetry) {
       this.awaitingRetry = false;
       this.given = null;
+      this.showingRequestedHint = false;
+      this.retryState = 'hinted';
       this.phase = 'asking';
       return;
     }
@@ -186,6 +266,10 @@ export class QuizSession {
     this.questionIndex++;
     this.given = null;
     this.attempts = 0;
+    this.wrongAnswers = [];
+    this.hintUsed = false;
+    this.showingRequestedHint = false;
+    this.retryState = null;
 
     if (this.questionIndex >= this.totalQuestions) {
       this.phase = 'finished';
