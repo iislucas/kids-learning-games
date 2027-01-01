@@ -218,7 +218,20 @@ export const GAME_KINDS: GameKindMap = {
   spell: spellKind,
 };
 
-export function retryHintFor(question: Question): string {
+export function retryHintFor(
+  question: Question,
+  lang: 'en' | 'fr' = 'en',
+): string {
+  if (lang === 'fr') {
+    switch (question.kind) {
+      case 'choice':
+        return 'La bonne réponse est en vert — essaie\u00a0!';
+      case 'clock':
+        return 'Place les aiguilles sur les aiguilles vertes\u00a0!';
+      case 'spell':
+        return 'Touche les lettres dans le bon ordre vert\u00a0!';
+    }
+  }
   switch (question.kind) {
     case 'choice':
       return choiceKind.retryHint;

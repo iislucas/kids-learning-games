@@ -4,6 +4,9 @@ import { RoutingService } from '../../routing/routing.service';
 import { AudioService } from '../../core/audio.service';
 import { HintModeSetting } from '../../core/hint-mode';
 import { HintModeService } from '../../core/hint-mode.service';
+import { AppLanguage } from '../../core/language';
+import { LanguageService } from '../../core/language.service';
+import { SpeechService } from '../../core/speech.service';
 import { KidProfile } from '../../core/profiles';
 import { ProfileService } from '../../core/profile.service';
 import { ProgressService } from '../../core/progress.service';
@@ -25,6 +28,8 @@ export class SettingsPage {
     inject(RoutingService<AppPathPatterns>);
   private readonly audio = inject(AudioService);
   private readonly hintModes = inject(HintModeService);
+  private readonly lang = inject(LanguageService);
+  private readonly speech = inject(SpeechService);
   private readonly profileService = inject(ProfileService);
   private readonly progress = inject(ProgressService);
   private readonly media = inject(MediaService);
@@ -44,7 +49,10 @@ export class SettingsPage {
   readonly confirmingDeleteId = signal<string | null>(null);
 
   readonly soundsEnabled = this.audio.soundsEnabled;
+  readonly readAloud = this.audio.readAloud;
   readonly musicEnabled = this.audio.musicEnabled;
+  readonly languages = this.lang.languages;
+  readonly activeLanguage = this.lang.language;
   readonly isCustomised = this.media.isCustomised;
   readonly stars = this.progress.stars;
   readonly answered = this.progress.answered;
@@ -153,6 +161,28 @@ export class SettingsPage {
 
   isChosen(id: string): boolean {
     return this.chosenCharacter().id === id;
+  }
+
+  chooseLanguage(id: AppLanguage): void {
+    this.lang.set(id);
+    this.audio.play('tap');
+  }
+
+  toggleReadAloud(): void {
+    this.audio.toggleReadAloud();
+    this.audio.play('tap');
+  }
+
+  testVoice(): void {
+    const isFr = this.activeLanguage() === 'fr';
+    this.speech.speak({
+      utterances: [
+        isFr
+          ? 'Bonjour ! Jouons et apprenons ensemble !'
+          : "Hi! Let's play and learn together!",
+      ],
+      lang: this.lang.bcp47(),
+    });
   }
 
   toggleSounds(): void {

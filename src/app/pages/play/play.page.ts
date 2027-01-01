@@ -14,6 +14,7 @@ import { withParam } from '../../routing/routing.utils';
 import { AudioService } from '../../core/audio.service';
 import { HintModeService } from '../../core/hint-mode.service';
 import { ResolvedHintMode, resolveHintMode } from '../../core/hint-mode';
+import { LanguageService } from '../../core/language.service';
 import { ProfileService } from '../../core/profile.service';
 import { SpeechService } from '../../core/speech.service';
 import { Rng } from '../../core/rng';
@@ -76,6 +77,7 @@ export class PlayPage {
     inject(RoutingService<AppPathPatterns>);
   private readonly audio = inject(AudioService);
   private readonly hintModes = inject(HintModeService);
+  private readonly lang = inject(LanguageService);
   private readonly profileService = inject(ProfileService);
   private readonly speech = inject(SpeechService);
   private readonly progress = inject(ProgressService);
@@ -85,6 +87,10 @@ export class PlayPage {
 
   readonly character = this.media.character;
   readonly characterName = computed(() => this.character().name);
+  readonly isFrench = this.lang.isFrench;
+  readonly langFlag = this.lang.flag;
+  readonly langShort = this.lang.shortLabel;
+  readonly readAloud = this.audio.readAloud;
 
   /** Which of its three messages the speech bubble is showing. */
   readonly bubbleSays = computed<'question' | 'right' | 'wrong'>(() => {
@@ -95,7 +101,7 @@ export class PlayPage {
   /** What to say after a wrong answer, which depends on how it is answered. */
   readonly retryHint = computed(() => {
     const question = this.snapshot()?.question;
-    return question ? retryHintFor(question) : '';
+    return question ? retryHintFor(question, this.lang.language()) : '';
   });
 
   private readonly routeSignals = this.router.signals[Views.Play];
@@ -337,9 +343,8 @@ export class PlayPage {
       this.stopSpeech();
     });
 
-    // Start (or restart) a round whenever the pack, the level or the chosen
-    // content changes. The selection is tracked via a string key because the
-    // object itself is rebuilt on every read, which would re-fire constantly.
+    // Start (or restart) a round whenever the pack, the level, the chosen
+    // content, or the active language changes.
     effect(() => {
       const pack = this.pack();
       const level = this.level();
@@ -347,26 +352,36 @@ export class PlayPage {
       this.profileService.activeId();
       this.challengeRef();
       this.packOptions.selectionKeyFor(pack);
+      this.lang.language();
       untracked(() => {
         this.hintModeOverride.set(null);
         this.startRound(playable ? pack : undefined, level);
       });
     });
 
-    // Read spoken prompts aloud when a question appears (or returns for a
-    // retry), and stop immediately when answering or opening setup so the
-    // character's own voice clips are never talked over.
+    // Read spoken prompts (and choices) aloud when voice mode is on, and stop
+    // immediately when answering or opening setup so Momo/Kai's own voice
+    // clips are never talked over.
     effect(() => {
       const snap = this.snapshot();
       const setupOpen = this.showSetup();
+      const autoVoice = this.audio.readAloud();
+      const bcp47 = this.lang.bcp47();
       untracked(() => {
         this.stopSpeech();
-        if (setupOpen || !snap || snap.phase !== 'asking') return;
-        const spoken = snap.question.speech;
-        if (!spoken) return;
+        if (
+          !autoVoice ||
+          setupOpen ||
+          !snap ||
+          snap.phase !== 'asking' ||
+          snap.retryState === 'missed'
+        ) {
+          return;
+        }
+        if (!snap.question.speech) return;
         this.speechTimer = setTimeout(() => {
           this.speechTimer = null;
-          this.speech.speak(spoken);
+          this.speech.speakQuestion(snap.question, bcp47);
         }, AUTO_SPEAK_DELAY_MS);
       });
     });
@@ -378,6 +393,7 @@ export class PlayPage {
     // A challenge deals its own complete set of questions; the deck is drawn
     // fresh each round so the order changes but the content cannot.
     const challenge = this.challenge();
+    const activeLang = this.lang.language();
     this.session.set(
       pack
         ? new QuizSession(
@@ -386,7 +402,8 @@ export class PlayPage {
             undefined,
             undefined,
             this.packOptions.selectionFor(pack),
-            challenge?.deck(new Rng()),
+            challenge?.deck(new Rng(), activeLang),
+            activeLang,
           )
         : null,
     );
@@ -394,6 +411,16 @@ export class PlayPage {
     this.resetFeedback();
     this.prizesWonThisRound.set([]);
     this.badgesJustWon.set([]);
+  }
+
+  toggleLanguage(): void {
+    this.lang.toggle();
+    this.audio.play('tap');
+  }
+
+  toggleReadAloud(): void {
+    this.audio.toggleReadAloud();
+    this.audio.play('tap');
   }
 
   openSetup(): void {

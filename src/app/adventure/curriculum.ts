@@ -18,6 +18,7 @@
  * are unit-tested directly.
  */
 
+import { AppLanguage } from '../core/language';
 import { Rng } from '../core/rng';
 import { findPack } from '../quiz/pack-registry';
 import {
@@ -37,9 +38,11 @@ export const MAX_TRAIL_TIER: TrailTier = 5;
 export interface TrailZone {
   tier: TrailTier;
   name: string;
+  nameFr: string;
   emoji: string;
   elevation: string;
   tagline: string;
+  taglineFr: string;
   skyTop: string;
   skyBottom: string;
   mountainFar: string;
@@ -53,9 +56,11 @@ export const TRAIL_ZONES: readonly TrailZone[] = [
   {
     tier: 1,
     name: 'Sunny Meadow',
+    nameFr: 'Pré Ensoleillé',
     emoji: '🌼',
     elevation: '100 m',
     tagline: 'Gentle valley trail',
+    taglineFr: 'Doux sentier fleuri',
     skyTop: '#9cd6ff',
     skyBottom: '#ebf8ff',
     mountainFar: '#94cfa0',
@@ -67,9 +72,11 @@ export const TRAIL_ZONES: readonly TrailZone[] = [
   {
     tier: 2,
     name: 'Whispering Woods',
+    nameFr: 'Bois Chantant',
     emoji: '🌲',
     elevation: '450 m',
     tagline: 'Leafy forest path',
+    taglineFr: 'Sentier en forêt',
     skyTop: '#8cc9f8',
     skyBottom: '#ddf5ee',
     mountainFar: '#69ad88',
@@ -81,9 +88,11 @@ export const TRAIL_ZONES: readonly TrailZone[] = [
   {
     tier: 3,
     name: 'Breezy Hills',
+    nameFr: 'Collines du Vent',
     emoji: '⛰️',
     elevation: '900 m',
     tagline: 'Winding hillside climb',
+    taglineFr: 'Sentier des collines',
     skyTop: '#7cb8f5',
     skyBottom: '#dceeff',
     mountainFar: '#7b9bc6',
@@ -95,9 +104,11 @@ export const TRAIL_ZONES: readonly TrailZone[] = [
   {
     tier: 4,
     name: 'Starry Ridge',
+    nameFr: 'Crête Étoilée',
     emoji: '🏔️',
     elevation: '1,500 m',
     tagline: 'High mountain ridge',
+    taglineFr: 'Haute crête alpine',
     skyTop: '#4458a8',
     skyBottom: '#93a8e6',
     mountainFar: '#596aa8',
@@ -109,9 +120,11 @@ export const TRAIL_ZONES: readonly TrailZone[] = [
   {
     tier: 5,
     name: 'Crystal Summit',
+    nameFr: 'Sommet Cristal',
     emoji: '✨',
     elevation: '2,200 m',
     tagline: 'Sparkling peak top',
+    taglineFr: 'Sommet étincelant',
     skyTop: '#293573',
     skyBottom: '#6f7ec8',
     mountainFar: '#6375bc',
@@ -214,6 +227,7 @@ export function pickNextEncounter(
   history: AdventureHistory,
   rng: Rng,
   selectionForPack: (pack: QuestionPack) => PackSelection = defaultSelection,
+  lang?: AppLanguage,
 ): PlannedEncounter | null {
   const tier = clampTier(history.tier);
   const candidates: { creature: CreatureDef; pack: QuestionPack; level: number }[] = [];
@@ -283,6 +297,7 @@ export function pickNextEncounter(
     chosen.level,
     rng,
     selectionForPack(chosen.pack),
+    lang,
   );
   return {
     creature: chosen.creature,

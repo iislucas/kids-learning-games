@@ -1,3 +1,4 @@
+import { AppLanguage, bcp47For } from '../../core/language';
 import { Rng } from '../../core/rng';
 import {
   Challenge,
@@ -93,7 +94,7 @@ const FRENCH_CHALLENGES: Challenge[] = [
       items: words,
       // Distractors come from the same topic, exactly as in a normal round, so
       // the emoji cannot give the answer away.
-      ask: (rng, word) => frenchToEnglishFor(rng, word, words),
+      ask: (rng, word, lang) => frenchToEnglishFor(rng, word, words, lang),
     });
   }),
   completeSet({
@@ -102,7 +103,7 @@ const FRENCH_CHALLENGES: Challenge[] = [
     short: '🔢',
     emoji: '🔢',
     items: NUMBERS.map((_, value) => value),
-    ask: numberFor,
+    ask: (rng, value, lang) => numberFor(rng, value, lang),
   }),
 ];
 
@@ -121,17 +122,22 @@ export const frenchPack: QuestionPack = {
   options: [TOPICS_OPTION],
   challenges: FRENCH_CHALLENGES,
 
-  generate(level: number, rng: Rng, selection: PackSelection): Question {
+  generate(
+    level: number,
+    rng: Rng,
+    selection: PackSelection,
+    lang: AppLanguage = 'en',
+  ): Question {
     const topics = selected(selection, TOPICS_OPTION);
     switch (level) {
       case 1:
-        return frenchToEnglish(rng, topics);
+        return frenchToEnglish(rng, topics, lang);
       case 2:
-        return englishToFrench(rng, topics);
+        return englishToFrench(rng, topics, lang);
       case 3:
-        return numbers(rng);
+        return numbers(rng, lang);
       default:
-        return article(rng, topics);
+        return article(rng, topics, lang);
     }
   },
 
@@ -156,9 +162,13 @@ function wordsInTopics(topics: string[], needed = 1): FrenchWord[] {
   return matching.length >= needed ? matching : WORDS;
 }
 
-function frenchToEnglish(rng: Rng, topics: string[]): Question {
+function frenchToEnglish(
+  rng: Rng,
+  topics: string[],
+  lang: AppLanguage = 'en',
+): Question {
   const pool = wordsInTopics(topics);
-  return frenchToEnglishFor(rng, rng.pick(pool), pool);
+  return frenchToEnglishFor(rng, rng.pick(pool), pool, lang);
 }
 
 /** One specific word, French to English. Shared with the challenge decks. */
@@ -166,46 +176,95 @@ function frenchToEnglishFor(
   rng: Rng,
   word: FrenchWord,
   pool: FrenchWord[],
+  lang: AppLanguage = 'en',
 ): Question {
   // Distractors from the same topic, so the picture cannot give it away —
   // falling back to the whole pool when that topic is too small.
   const sameTopic = pool.filter((w) => w.topic === word.topic && w.en !== word.en);
   const distractors = sameTopic.length >= 3 ? sameTopic : pool.filter((w) => w.en !== word.en);
+  const isFr = lang === 'fr';
+  const instruction = isFr
+    ? 'Comment dit-on en anglais\u00a0?'
+    : 'What does this mean?';
   return makeChoice(rng, {
-    instruction: 'What does this mean?',
+    instruction,
     prompt: word.fr,
     emoji: '🇫🇷',
+    speech: {
+      utterances: [
+        { text: instruction, lang: bcp47For(lang) },
+        { text: word.fr, lang: 'fr-FR' },
+      ],
+      lang: bcp47For(lang),
+      label: isFr ? 'Écouter' : 'Hear it',
+      readChoices: true,
+      choicesLang: 'en-GB',
+    },
     correct: word.en,
     distractors: rng.sample(distractors, 3).map((w) => w.en),
     explanation: `${word.fr} = ${word.en} ${word.emoji}`,
   });
 }
 
-function englishToFrench(rng: Rng, topics: string[]): Question {
+function englishToFrench(
+  rng: Rng,
+  topics: string[],
+  lang: AppLanguage = 'en',
+): Question {
   const pool = wordsInTopics(topics);
   const word = rng.pick(pool);
   const sameTopic = pool.filter((w) => w.topic === word.topic && w.fr !== word.fr);
   const distractors = sameTopic.length >= 3 ? sameTopic : pool.filter((w) => w.fr !== word.fr);
+  const isFr = lang === 'fr';
+  const instruction = isFr
+    ? 'Comment dit-on en français\u00a0?'
+    : 'How do you say this in French?';
   return makeChoice(rng, {
-    instruction: 'How do you say this in French?',
+    instruction,
     prompt: word.en,
     emoji: word.emoji,
+    speech: {
+      utterances: [
+        { text: instruction, lang: bcp47For(lang) },
+        { text: word.en, lang: 'en-GB' },
+      ],
+      lang: bcp47For(lang),
+      label: isFr ? 'Écouter' : 'Hear it',
+      readChoices: true,
+      choicesLang: 'fr-FR',
+    },
     correct: word.fr,
     distractors: rng.sample(distractors, 3).map((w) => w.fr),
     explanation: `${word.en} = ${word.fr}`,
   });
 }
 
-function numbers(rng: Rng): Question {
-  return numberFor(rng, rng.int(0, NUMBERS.length - 1));
+function numbers(rng: Rng, lang: AppLanguage = 'en'): Question {
+  return numberFor(rng, rng.int(0, NUMBERS.length - 1), lang);
 }
 
 /** "Which number is this?" for one specific number. */
-function numberFor(rng: Rng, value: number): Question {
+function numberFor(
+  rng: Rng,
+  value: number,
+  lang: AppLanguage = 'en',
+): Question {
+  const isFr = lang === 'fr';
+  const instruction = isFr
+    ? 'Quel est ce nombre\u00a0?'
+    : 'Which number is this?';
   return makeChoice(rng, {
-    instruction: 'Which number is this?',
+    instruction,
     prompt: NUMBERS[value],
     emoji: '🔢',
+    speech: {
+      utterances: [
+        { text: instruction, lang: bcp47For(lang) },
+        { text: NUMBERS[value], lang: 'fr-FR' },
+      ],
+      lang: bcp47For(lang),
+      label: isFr ? 'Écouter' : 'Hear it',
+    },
     correct: String(value),
     distractors: rng
       .sample(
@@ -217,17 +276,30 @@ function numberFor(rng: Rng, value: number): Question {
   });
 }
 
-function article(rng: Rng, topics: string[]): Question {
+function article(
+  rng: Rng,
+  topics: string[],
+  lang: AppLanguage = 'en',
+): Question {
   // Colours are adjectives, so "le/la" is meaningless for them. `levelAvailable`
   // keeps this round out of play when colours are the only topic chosen; the
   // fallback below is an unreachable safety net.
   const nouns = WORDS.filter((w) => w.topic !== 'colours');
   const inTopics = nouns.filter((w) => topics.includes(w.topic));
   const word = rng.pick(inTopics.length > 0 ? inTopics : nouns);
+  const isFr = lang === 'fr';
   return makeChoice(rng, {
-    instruction: 'Le or la?',
+    instruction: isFr ? 'Le ou la\u00a0?' : 'Le or la?',
     prompt: `___ ${word.fr}`,
     emoji: word.emoji,
+    speech: {
+      utterances: [
+        { text: 'Le ou la ?', lang: 'fr-FR' },
+        { text: word.fr, lang: 'fr-FR' },
+      ],
+      lang: 'fr-FR',
+      label: isFr ? 'Écouter' : 'Hear it',
+    },
     correct: word.gender,
     distractors: [word.gender === 'le' ? 'la' : 'le'],
     explanation: `${word.gender} ${word.fr} (${word.en})`,

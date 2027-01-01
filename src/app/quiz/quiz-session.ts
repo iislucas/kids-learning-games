@@ -1,3 +1,4 @@
+import { AppLanguage } from '../core/language';
 import { Rng } from '../core/rng';
 import { eliminatesWrong, isCorrect, questionKey, sameAnswer } from './game-kinds';
 import {
@@ -103,6 +104,7 @@ export class QuizSession {
   correctCount = 0;
 
   private readonly selection: PackSelection;
+  private readonly lang: AppLanguage | undefined;
 
   readonly totalQuestions: number;
 
@@ -120,9 +122,11 @@ export class QuizSession {
     seed?: number,
     selection?: PackSelection,
     deck?: Question[],
+    lang?: AppLanguage,
   ) {
     this.rng = new Rng(seed);
     this.selection = selection ?? defaultSelection(pack);
+    this.lang = lang;
     this.deck = deck && deck.length > 0 ? deck : null;
     // A deck is the round: its length decides how many questions there are, so
     // a five-fact topic is a five-question round rather than one padded to ten.
@@ -142,9 +146,9 @@ export class QuizSession {
       this.lastKey = questionKey(question);
       return question;
     }
-    let question = this.pack.generate(this.level, this.rng, this.selection);
+    let question = this.pack.generate(this.level, this.rng, this.selection, this.lang);
     for (let i = 0; i < MAX_REDRAWS && questionKey(question) === this.lastKey; i++) {
-      question = this.pack.generate(this.level, this.rng, this.selection);
+      question = this.pack.generate(this.level, this.rng, this.selection, this.lang);
     }
     this.lastKey = questionKey(question);
     return question;

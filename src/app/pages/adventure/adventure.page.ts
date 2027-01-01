@@ -13,6 +13,7 @@ import { RoutingService } from '../../routing/routing.service';
 import { AudioService } from '../../core/audio.service';
 import { HintModeService } from '../../core/hint-mode.service';
 import { ResolvedHintMode, resolveHintMode } from '../../core/hint-mode';
+import { LanguageService } from '../../core/language.service';
 import { SpeechService } from '../../core/speech.service';
 import { ProfileService } from '../../core/profile.service';
 import { ProgressService } from '../../core/progress.service';
@@ -81,6 +82,7 @@ export class AdventurePage {
     inject(RoutingService<AppPathPatterns>);
   private readonly audio = inject(AudioService);
   private readonly hintModes = inject(HintModeService);
+  private readonly lang = inject(LanguageService);
   private readonly speech = inject(SpeechService);
   private readonly profileService = inject(ProfileService);
   private readonly progress = inject(ProgressService);
@@ -91,6 +93,10 @@ export class AdventurePage {
   readonly character = this.media.character;
   readonly stars = this.progress.stars;
   readonly soundsOn = this.audio.soundsEnabled;
+  readonly readAloud = this.audio.readAloud;
+  readonly isFrench = this.lang.isFrench;
+  readonly langFlag = this.lang.flag;
+  readonly langShort = this.lang.shortLabel;
   readonly isSnowy = computed(() => this.themeService.theme().ambient === 'snow');
 
   readonly tier = this.adventure.tier;
@@ -192,22 +198,53 @@ export class AdventurePage {
       untracked(() => this.beginFreshTrail());
     });
 
-    // Speak spoken prompts aloud when a creature's puzzle opens, and stop
+    // Speak spoken prompts (and choices) aloud when voice mode is on, and stop
     // immediately when answering, walking away, or opening the satchel.
     effect(() => {
       const mood = this.mood();
       const enc = this.activeEncounter();
       const satchelOpen = this.showSatchel();
+      const autoVoice = this.audio.readAloud();
+      const bcp47 = this.lang.bcp47();
       untracked(() => {
         this.stopSpeech();
-        if (satchelOpen || mood !== 'puzzle' || !enc?.question.speech) return;
-        const spoken = enc.question.speech;
+        if (!autoVoice || satchelOpen || mood !== 'puzzle' || !enc?.question.speech) {
+          return;
+        }
         this.speechTimer = setTimeout(() => {
           this.speechTimer = null;
-          this.speech.speak(spoken);
+          this.speech.speakQuestion(enc.question, bcp47);
         }, AUTO_SPEAK_DELAY_MS);
       });
     });
+  }
+
+  toggleLanguage(): void {
+    this.lang.toggle();
+    this.audio.play('tap');
+    const active = this.activeCreature();
+    if (this.mood() === 'puzzle' && active) {
+      const updated = this.adventure.regenerateEncounter(active.encounter);
+      this.stage.update((s) => ({
+        ...s,
+        creatures: s.creatures.map((c) =>
+          c.uid === active.uid ? { ...c, encounter: updated } : c,
+        ),
+      }));
+      this.activeCreature.set(
+        this.stage().creatures.find((c) => c.uid === active.uid) ?? null,
+      );
+      this.resetPuzzleTracking();
+      return;
+    }
+    this.stage.update((s) => ({
+      ...s,
+      creatures: s.creatures.map((c) =>
+        c.status === 'waiting'
+          ? { ...c, encounter: this.adventure.regenerateEncounter(c.encounter) }
+          : c,
+      ),
+    }));
   }
 
   private prefersReducedMotion(): boolean {
@@ -354,7 +391,8 @@ export class AdventurePage {
     if (!this.adventure.goEasier()) return;
     this.hintModeOverride.set(null);
     this.audio.play('tap');
-    this.flashBanner(`⬇️ ${this.zone().emoji} ${this.zone().name}`);
+    const zoneName = this.isFrench() ? this.zone().nameFr : this.zone().name;
+    this.flashBanner(`⬇️ ${this.zone().emoji} ${zoneName}`);
     this.refreshTrailDifficulty();
   }
 
@@ -362,7 +400,8 @@ export class AdventurePage {
     if (!this.adventure.goHarder()) return;
     this.hintModeOverride.set(null);
     this.audio.play('tap');
-    this.flashBanner(`⬆️ ${this.zone().emoji} ${this.zone().name}`);
+    const zoneName = this.isFrench() ? this.zone().nameFr : this.zone().name;
+    this.flashBanner(`⬆️ ${this.zone().emoji} ${zoneName}`);
     this.refreshTrailDifficulty();
   }
 

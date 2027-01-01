@@ -1,8 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { AudioService } from '../../core/audio.service';
+import { LanguageService } from '../../core/language.service';
 import { SpeechService } from '../../core/speech.service';
 import { MediaService } from '../../media/media.service';
-import { QuestionBase } from '../../quiz/question.types';
+import { Question, QuestionBase } from '../../quiz/question.types';
 import { ClockFace } from '../clock-face/clock-face';
 
 /**
@@ -56,19 +57,19 @@ import { ClockFace } from '../clock-face/clock-face';
       @if (showPromptText()) {
         <p class="prompt">{{ question().prompt }}</p>
       }
-      @if (question().speech; as spoken) {
-        <button
-          type="button"
-          class="speakbtn"
-          [class.speakbtn--speaking]="speaking()"
-          [disabled]="!soundsEnabled()"
-          [attr.aria-label]="spoken.label ?? 'Hear it again'"
-          (click)="hear()"
-        >
-          <span class="speakbtn__icon" aria-hidden="true">{{ soundsEnabled() ? '🔊' : '🔇' }}</span>
-          <span>{{ soundsEnabled() ? (spoken.label ?? 'Hear it') : 'Sound off' }}</span>
-        </button>
-      }
+    }
+    @if (!numbered() && question().speech; as spoken) {
+      <button
+        type="button"
+        class="speakbtn"
+        [class.speakbtn--speaking]="speaking()"
+        [disabled]="!soundsEnabled()"
+        [attr.aria-label]="spoken.label ?? defaultHearLabel()"
+        (click)="hear()"
+      >
+        <span class="speakbtn__icon" aria-hidden="true">{{ soundsEnabled() ? '🔊' : '🔇' }}</span>
+        <span>{{ soundsEnabled() ? (spoken.label ?? defaultHearLabel()) : mutedLabel() }}</span>
+      </button>
     }
   `,
   styles: `
@@ -175,8 +176,9 @@ export class QuestionPrompt {
   private readonly media = inject(MediaService);
   private readonly audio = inject(AudioService);
   private readonly speech = inject(SpeechService);
+  private readonly lang = inject(LanguageService);
 
-  readonly question = input.required<QuestionBase>();
+  readonly question = input.required<QuestionBase | Question>();
   /**
    * The teaching view after a wrong answer: numbers each thing to count, or
    * lights up the five-minute helper ring on a clock face. Shows nothing for
@@ -186,6 +188,12 @@ export class QuestionPrompt {
 
   readonly soundsEnabled = this.audio.soundsEnabled;
   readonly speaking = this.speech.speaking;
+  readonly defaultHearLabel = computed(() =>
+    this.lang.isFrench() ? 'Écouter' : 'Hear it',
+  );
+  readonly mutedLabel = computed(() =>
+    this.lang.isFrench() ? 'Son coupé' : 'Sound off',
+  );
 
   /**
    * The drawing for this question, when the media pack has one. Spelling asks
@@ -218,8 +226,6 @@ export class QuestionPrompt {
   });
 
   hear(): void {
-    const spoken = this.question().speech;
-    if (!spoken) return;
-    this.speech.speak(spoken);
+    this.speech.speakQuestion(this.question(), this.lang.bcp47());
   }
 }

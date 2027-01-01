@@ -2,9 +2,11 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  inject,
   input,
   output,
 } from '@angular/core';
+import { SpeechService } from '../../core/speech.service';
 import { ChoiceAnswer, ChoiceQuestion } from '../../quiz/question.types';
 
 type ChoiceState = 'idle' | 'right' | 'wrong' | 'tried' | 'dimmed';
@@ -16,7 +18,9 @@ type ChoiceState = 'idle' | 'right' | 'wrong' | 'tried' | 'dimmed';
  * Each kind of question has a component like this that takes its answer. It
  * knows nothing about rounds or stars — it shows the question's options, says
  * which one was picked, dims already-tried wrong choices in find-it mode, and
- * colours them in once the answer is revealed.
+ * colours them in once the answer is revealed. When `SpeechService` reads the
+ * choices aloud, the currently spoken button glows gently so pre-readers can
+ * match what they hear to where to tap.
  */
 @Component({
   selector: 'app-choice-answers',
@@ -29,6 +33,7 @@ type ChoiceState = 'idle' | 'right' | 'wrong' | 'tried' | 'dimmed';
           <button
             type="button"
             class="choice"
+            [class.choice--speaking]="!revealed() && speakingIndex() === $index"
             [class.choice--right]="states()[$index] === 'right'"
             [class.choice--wrong]="states()[$index] === 'wrong'"
             [class.choice--tried]="states()[$index] === 'tried'"
@@ -82,6 +87,14 @@ type ChoiceState = 'idle' | 'right' | 'wrong' | 'tried' | 'dimmed';
         opacity: 1;
         cursor: default;
       }
+    }
+
+    .choice--speaking {
+      background: #fff8de;
+      box-shadow:
+        0 5px 0 #e6b84c,
+        0 0 0 3px var(--gold);
+      transform: translateY(-2px);
     }
 
     .choice--right {
@@ -143,6 +156,8 @@ type ChoiceState = 'idle' | 'right' | 'wrong' | 'tried' | 'dimmed';
   `,
 })
 export class ChoiceAnswers {
+  private readonly speech = inject(SpeechService);
+
   readonly question = input.required<ChoiceQuestion>();
   /** The answer being revealed, or null while she is still choosing. */
   readonly answer = input<ChoiceAnswer | null>(null);
@@ -151,6 +166,8 @@ export class ChoiceAnswers {
   readonly wrongIndices = input<readonly number[]>([]);
 
   readonly answered = output<ChoiceAnswer>();
+
+  readonly speakingIndex = this.speech.activeChoiceIndex;
 
   /**
    * While asking in find-it mode: already-tried wrong choices stay dimmed red,

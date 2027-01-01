@@ -1,3 +1,4 @@
+import { AppLanguage, bcp47For } from '../../core/language';
 import { Rng } from '../../core/rng';
 import {
   ClockFormat,
@@ -191,10 +192,18 @@ function readClockQuestion(
   language: ClockLanguage,
 ): Question {
   const correct = formatTime(time, format, language);
+  const instruction =
+    language === 'fr' ? 'Quelle heure est-il\u00a0?' : 'What time is it?';
   const question = makeChoice(rng, {
-    instruction: language === 'fr' ? 'Quelle heure est-il\u00a0?' : 'What time is it?',
+    instruction,
     // The clock face itself is shown; the prompt stays unique for repeat checks.
     prompt: formatDigital(time),
+    speech: {
+      utterances: [instruction],
+      lang: bcp47For(language),
+      label: language === 'fr' ? 'Écouter' : 'Hear it',
+      readChoices: format === 'words',
+    },
     correct,
     distractors: timeDistractors(rng, time, level, format, language),
     explanation: explainTime(time, language),
@@ -210,10 +219,18 @@ function setClockQuestion(
   format: ClockFormat,
   language: ClockLanguage,
 ): ClockQuestion {
+  const instruction =
+    language === 'fr' ? "Règle l'horloge sur" : 'Set the clock to';
+  const spokenTime = formatTimeWords(time, language);
   return {
     kind: 'clock',
-    instruction: language === 'fr' ? "Règle l'horloge sur" : 'Set the clock to',
+    instruction,
     prompt: formatTime(time, format, language),
+    speech: {
+      utterances: [`${instruction} ${spokenTime}`],
+      lang: bcp47For(language),
+      label: language === 'fr' ? 'Écouter' : 'Hear it',
+    },
     target: time,
     start: pickStartTime(rng, time, minuteStep),
     minuteStep,
@@ -244,6 +261,12 @@ function matchClockQuestion(
   return makeChoice(rng, {
     instruction,
     prompt: formatTime(time, promptFormat, language),
+    speech: {
+      utterances: [instruction, formatTimeWords(time, language)],
+      lang: bcp47For(language),
+      label: language === 'fr' ? 'Écouter' : 'Hear it',
+      readChoices: answerFormat === 'words',
+    },
     correct: formatTime(time, answerFormat, language),
     distractors: timeDistractors(rng, time, level, answerFormat, language),
     explanation: `${formatTimeWords(time, language)} = ${formatDigital(time)}`,
@@ -407,7 +430,12 @@ export const clockPack: QuestionPack = {
   options: [ACTIVITIES_OPTION, FORMATS_OPTION, LANGUAGES_OPTION],
   challenges: CLOCK_CHALLENGES,
 
-  generate(level: number, rng: Rng, selection: PackSelection): Question {
+  generate(
+    level: number,
+    rng: Rng,
+    selection: PackSelection,
+    lang?: AppLanguage,
+  ): Question {
     const activities = effectiveActivities(selection);
     const formats = selected(selection, FORMATS_OPTION) as ClockFormat[];
     const languages = selected(selection, LANGUAGES_OPTION) as ClockLanguage[];
@@ -418,7 +446,11 @@ export const clockPack: QuestionPack = {
     const format: ClockFormat =
       formats.length > 0 ? rng.pick(formats) : 'words';
     const language: ClockLanguage =
-      languages.length > 0 ? rng.pick(languages) : 'en';
+      lang && languages.includes(lang)
+        ? lang
+        : languages.length > 0
+          ? rng.pick(languages)
+          : 'en';
 
     const time = pickTimeForLevel(level, rng);
     const minuteStep = DIAL_STEP_BY_LEVEL[level] ?? 15;

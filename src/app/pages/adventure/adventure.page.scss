@@ -18,22 +18,28 @@
 .adv-bar__right {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   flex: none;
 }
 
 .adv-bar {
   justify-content: space-between;
+  min-width: 0;
+}
+
+.adv-bar__right {
+  flex: 0 1 auto;
+  min-width: 0;
 }
 
 .pill {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 3px;
   flex: none;
   min-height: 40px;
-  padding: 0 9px;
+  padding: 0 8px;
   border: none;
   border-radius: 999px;
   background: var(--paper);
@@ -42,7 +48,7 @@
   text-decoration: none;
   font: inherit;
   font-weight: 800;
-  font-size: 0.9rem;
+  font-size: 0.85rem;
   cursor: pointer;
 
   &:active {
@@ -52,14 +58,26 @@
 }
 
 .pill--icon {
-  width: 40px;
+  width: 36px;
   padding: 0;
-  font-size: 1.05rem;
+  font-size: 1rem;
+}
+
+@media (max-width: 400px) {
+  .pill {
+    padding: 0 6px;
+    font-size: 0.8rem;
+  }
+
+  .pill--icon {
+    width: 34px;
+    font-size: 0.95rem;
+  }
 }
 
 .trail-signs {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 5px;
   flex: none;
@@ -114,19 +132,27 @@
   display: grid;
   justify-items: center;
   gap: 2px;
-  padding: 4px 5px;
+  padding: 4px 6px;
   border-radius: 13px;
   background: rgba(255, 255, 255, 0.84);
   text-align: center;
   min-width: 0;
+  overflow: hidden;
 }
 
 .zone-badge__title {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+
+  strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 
 .zone-badge__peaks {

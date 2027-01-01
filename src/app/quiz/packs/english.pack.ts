@@ -1,3 +1,4 @@
+import { AppLanguage } from '../../core/language';
 import { Rng } from '../../core/rng';
 import {
   Challenge,
@@ -102,7 +103,7 @@ const ENGLISH_CHALLENGES: Challenge[] = [
     goal: `Find the first letter of all ${SHORT_WORDS.length} words!`,
     requires: { optionId: WORD_SETS_OPTION.id, value: '1' },
     items: SHORT_WORDS,
-    ask: startingLetterFor,
+    ask: (rng, entry, lang) => startingLetterFor(rng, entry, lang),
   }),
   completeSet({
     id: 'english.pick.1',
@@ -112,7 +113,7 @@ const ENGLISH_CHALLENGES: Challenge[] = [
     goal: `Finish all ${SHORT_WORDS.length} short words!`,
     requires: { optionId: WORD_SETS_OPTION.id, value: '1' },
     items: SHORT_WORDS,
-    ask: pickLettersFor,
+    ask: (rng, entry, lang) => pickLettersFor(rng, entry, lang),
   }),
   completeSet({
     id: 'english.build.1',
@@ -122,7 +123,7 @@ const ENGLISH_CHALLENGES: Challenge[] = [
     goal: `Build all ${SHORT_WORDS.length} short words!`,
     requires: { optionId: WORD_SETS_OPTION.id, value: '1' },
     items: SHORT_WORDS,
-    ask: buildWordFor,
+    ask: (rng, entry, lang) => buildWordFor(rng, entry, lang),
   }),
   ...WORD_SETS_OPTION.choices.map((choice) => {
     const band = Number(choice.value);
@@ -135,7 +136,7 @@ const ENGLISH_CHALLENGES: Challenge[] = [
       goal: `Spell all ${words.length} of them!`,
       requires: { optionId: WORD_SETS_OPTION.id, value: choice.value },
       items: words,
-      ask: spellWordFor,
+      ask: (rng, entry, lang) => spellWordFor(rng, entry, lang),
     });
   }),
   ...SIGHT_WORD_DECKS.map((words, index) =>
@@ -145,7 +146,7 @@ const ENGLISH_CHALLENGES: Challenge[] = [
       short: `👀${index + 1}`,
       emoji: '👀',
       items: words,
-      ask: sightWordFor,
+      ask: (rng, word, lang) => sightWordFor(rng, word, lang),
     }),
   ),
   completeSet({
@@ -154,7 +155,7 @@ const ENGLISH_CHALLENGES: Challenge[] = [
     short: '🎵',
     emoji: '🎵',
     items: RHYME_GROUPS,
-    ask: rhymeFor,
+    ask: (rng, group, lang) => rhymeFor(rng, group, lang),
   }),
 ];
 
@@ -176,23 +177,28 @@ export const englishPack: QuestionPack = {
   options: [WORD_SETS_OPTION],
   challenges: ENGLISH_CHALLENGES,
 
-  generate(level: number, rng: Rng, selection: PackSelection): Question {
+  generate(
+    level: number,
+    rng: Rng,
+    selection: PackSelection,
+    lang: AppLanguage = 'en',
+  ): Question {
     const bands = selected(selection, WORD_SETS_OPTION).map(Number);
     switch (level) {
       case 1:
-        return startingLetter(rng, bands);
+        return startingLetter(rng, bands, lang);
       case 2:
-        return missingLetter(rng, bands);
+        return missingLetter(rng, bands, lang);
       case 3:
-        return pickLetters(rng, bands);
+        return pickLetters(rng, bands, lang);
       case 4:
-        return buildWord(rng, bands);
+        return buildWord(rng, bands, lang);
       case 5:
-        return spellWord(rng, bands);
+        return spellWord(rng, bands, lang);
       case 6:
-        return rhyme(rng);
+        return rhyme(rng, lang);
       default:
-        return sightWord(rng);
+        return sightWord(rng, lang);
     }
   },
 };
@@ -223,8 +229,12 @@ function letterPair(letter: string): string {
   return `${letter.toUpperCase()} ${letter.toLowerCase()}`;
 }
 
-function startingLetter(rng: Rng, bands: number[]): Question {
-  return startingLetterFor(rng, rng.pick(wordsInBands(bands)));
+function startingLetter(
+  rng: Rng,
+  bands: number[],
+  lang: AppLanguage = 'en',
+): Question {
+  return startingLetterFor(rng, rng.pick(wordsInBands(bands)), lang);
 }
 
 /**
@@ -232,17 +242,31 @@ function startingLetter(rng: Rng, bands: number[]): Question {
  * aloud ("Cat. Cat starts with C."), and asks the child to tap that letter
  * shown in both uppercase and lowercase ("C c").
  */
-function startingLetterFor(rng: Rng, entry: WordEntry): Question {
+function startingLetterFor(
+  rng: Rng,
+  entry: WordEntry,
+  lang: AppLanguage = 'en',
+): Question {
   const first = entry.word[0];
+  const isFr = lang === 'fr';
   return makeChoice(rng, {
-    instruction: 'Which letter does it start with?',
+    instruction: isFr
+      ? 'Par quelle lettre ça commence\u00a0?'
+      : 'Which letter does it start with?',
     prompt: entry.emoji,
     emoji: entry.emoji,
     picture: pictureIdFor(entry),
     pictureLabel: pictureLabelFor(entry),
     speech: {
-      utterances: [entry.word, `${entry.word} starts with`, first.toUpperCase()],
-      label: 'Hear it',
+      utterances: isFr
+        ? [
+            { text: entry.word, lang: 'en-GB' },
+            { text: 'commence par', lang: 'fr-FR' },
+            { text: first.toUpperCase(), lang: 'en-GB' },
+          ]
+        : [entry.word, `${entry.word} starts with`, first.toUpperCase()],
+      lang: 'en-GB',
+      label: isFr ? 'Écouter' : 'Hear it',
     },
     correct: letterPair(first),
     distractors: rng
@@ -251,38 +275,54 @@ function startingLetterFor(rng: Rng, entry: WordEntry): Question {
         3,
       )
       .map(letterPair),
-    explanation: `"${entry.word}" starts with ${first.toUpperCase()} (${hyphenatedSpelling(entry.word)}).`,
+    explanation: isFr
+      ? `«\u00a0${entry.word}\u00a0» commence par ${first.toUpperCase()} (${hyphenatedSpelling(entry.word)}).`
+      : `"${entry.word}" starts with ${first.toUpperCase()} (${hyphenatedSpelling(entry.word)}).`,
   });
 }
 
-function missingLetter(rng: Rng, bands: number[]): Question {
+function missingLetter(
+  rng: Rng,
+  bands: number[],
+  lang: AppLanguage = 'en',
+): Question {
   const entry = rng.pick(wordsInBands(bands));
   const index = rng.int(0, entry.word.length - 1);
   const missing = entry.word[index];
   const masked =
     entry.word.slice(0, index) + '_' + entry.word.slice(index + 1);
+  const isFr = lang === 'fr';
 
   return makeChoice(rng, {
-    instruction: 'Which letter is missing?',
+    instruction: isFr
+      ? 'Quelle lettre manque\u00a0?'
+      : 'Which letter is missing?',
     prompt: masked.split('').join(' '),
     emoji: entry.emoji,
     picture: pictureIdFor(entry),
     pictureLabel: pictureLabelFor(entry),
     speech: {
       utterances: wordAndSpellingUtterances(entry.word),
-      label: 'Spell it',
+      lang: 'en-GB',
+      label: isFr ? 'Épeler' : 'Spell it',
     },
     correct: missing,
     distractors: rng.sample(
       ALPHABET.filter((letter) => letter !== missing),
       3,
     ),
-    explanation: `The word is "${entry.word}" (${hyphenatedSpelling(entry.word)}).`,
+    explanation: isFr
+      ? `Le mot est «\u00a0${entry.word}\u00a0» (${hyphenatedSpelling(entry.word)}).`
+      : `The word is "${entry.word}" (${hyphenatedSpelling(entry.word)}).`,
   });
 }
 
-function pickLetters(rng: Rng, bands: number[]): SpellQuestion {
-  return pickLettersFor(rng, rng.pick(wordsInBands(bands)));
+function pickLetters(
+  rng: Rng,
+  bands: number[],
+  lang: AppLanguage = 'en',
+): SpellQuestion {
+  return pickLettersFor(rng, rng.pick(wordsInBands(bands)), lang);
 }
 
 /**
@@ -290,11 +330,18 @@ function pickLetters(rng: Rng, bands: number[]): SpellQuestion {
  * place as stepping stones, and asks the child to pick the missing ones from
  * the tile tray.
  */
-function pickLettersFor(rng: Rng, entry: WordEntry): SpellQuestion {
+function pickLettersFor(
+  rng: Rng,
+  entry: WordEntry,
+  lang: AppLanguage = 'en',
+): SpellQuestion {
   const { slots, tiles } = buildGuidedSpell(rng, entry.word, 2);
+  const isFr = lang === 'fr';
   return {
     kind: 'spell',
-    instruction: 'Pick the missing letters',
+    instruction: isFr
+      ? 'Choisis les lettres manquantes'
+      : 'Pick the missing letters',
     prompt: entry.emoji,
     emoji: entry.emoji,
     picture: pictureIdFor(entry),
@@ -304,24 +351,38 @@ function pickLettersFor(rng: Rng, entry: WordEntry): SpellQuestion {
     tiles,
     speech: {
       utterances: wordAndSpellingUtterances(entry.word),
-      label: 'Spell it',
+      lang: 'en-GB',
+      label: isFr ? 'Épeler' : 'Spell it',
     },
-    explanation: `"${entry.word}" is spelled ${hyphenatedSpelling(entry.word)}.`,
+    explanation: isFr
+      ? `«\u00a0${entry.word}\u00a0» s'écrit ${hyphenatedSpelling(entry.word)}.`
+      : `"${entry.word}" is spelled ${hyphenatedSpelling(entry.word)}.`,
   };
 }
 
-function buildWord(rng: Rng, bands: number[]): SpellQuestion {
-  return buildWordFor(rng, rng.pick(wordsInBands(bands)));
+function buildWord(
+  rng: Rng,
+  bands: number[],
+  lang: AppLanguage = 'en',
+): SpellQuestion {
+  return buildWordFor(rng, rng.pick(wordsInBands(bands)), lang);
 }
 
 /**
  * Unscramble / rearrange spelling: says the word and how to spell it aloud,
  * then asks the child to tap the shuffled letter tiles into the right order.
  */
-function buildWordFor(rng: Rng, entry: WordEntry): SpellQuestion {
+function buildWordFor(
+  rng: Rng,
+  entry: WordEntry,
+  lang: AppLanguage = 'en',
+): SpellQuestion {
+  const isFr = lang === 'fr';
   return {
     kind: 'spell',
-    instruction: 'Put the letters in order',
+    instruction: isFr
+      ? 'Mets les lettres dans le bon ordre'
+      : 'Put the letters in order',
     prompt: entry.emoji,
     emoji: entry.emoji,
     picture: pictureIdFor(entry),
@@ -331,31 +392,46 @@ function buildWordFor(rng: Rng, entry: WordEntry): SpellQuestion {
     tiles: scrambleLetters(rng, entry.word),
     speech: {
       utterances: wordAndSpellingUtterances(entry.word),
-      label: 'Spell it',
+      lang: 'en-GB',
+      label: isFr ? 'Épeler' : 'Spell it',
     },
-    explanation: `"${entry.word}" is spelled ${hyphenatedSpelling(entry.word)}.`,
+    explanation: isFr
+      ? `«\u00a0${entry.word}\u00a0» s'écrit ${hyphenatedSpelling(entry.word)}.`
+      : `"${entry.word}" is spelled ${hyphenatedSpelling(entry.word)}.`,
   };
 }
 
-function spellWord(rng: Rng, bands: number[]): Question {
-  return spellWordFor(rng, rng.pick(wordsInBands(bands)));
+function spellWord(
+  rng: Rng,
+  bands: number[],
+  lang: AppLanguage = 'en',
+): Question {
+  return spellWordFor(rng, rng.pick(wordsInBands(bands)), lang);
 }
 
 /** Spelling one specific word. Shared with the challenge decks. */
-function spellWordFor(rng: Rng, entry: WordEntry): Question {
+function spellWordFor(
+  rng: Rng,
+  entry: WordEntry,
+  lang: AppLanguage = 'en',
+): Question {
+  const isFr = lang === 'fr';
   return makeChoice(rng, {
-    instruction: 'How do you spell it?',
+    instruction: isFr ? "Comment ça s'écrit\u00a0?" : 'How do you spell it?',
     prompt: entry.emoji,
     emoji: entry.emoji,
     picture: pictureIdFor(entry),
     pictureLabel: pictureLabelFor(entry),
     speech: {
       utterances: [entry.word],
-      label: 'Hear it',
+      lang: 'en-GB',
+      label: isFr ? 'Écouter' : 'Hear it',
     },
     correct: entry.word,
     distractors: misspellings(rng, entry.word),
-    explanation: `It is spelled "${entry.word}" (${hyphenatedSpelling(entry.word)}).`,
+    explanation: isFr
+      ? `Ça s'écrit «\u00a0${entry.word}\u00a0» (${hyphenatedSpelling(entry.word)}).`
+      : `It is spelled "${entry.word}" (${hyphenatedSpelling(entry.word)}).`,
   });
 }
 
@@ -390,46 +466,70 @@ function misspellings(rng: Rng, word: string): string[] {
   return rng.shuffle([...out]);
 }
 
-function rhyme(rng: Rng): Question {
-  return rhymeFor(rng, rng.pick(RHYME_GROUPS));
+function rhyme(rng: Rng, lang: AppLanguage = 'en'): Question {
+  return rhymeFor(rng, rng.pick(RHYME_GROUPS), lang);
 }
 
 /** A rhyme question drawn from one specific family. */
-function rhymeFor(rng: Rng, group: string[]): Question {
+function rhymeFor(
+  rng: Rng,
+  group: string[],
+  lang: AppLanguage = 'en',
+): Question {
   const [target, ...rest] = rng.shuffle(group);
   const answer = rng.pick(rest);
   const others = RHYME_GROUPS.filter((g) => g !== group).flat();
+  const isFr = lang === 'fr';
+  const instruction = isFr ? 'Quel mot rime avec\u00a0?' : 'Which word rhymes?';
 
   return makeChoice(rng, {
-    instruction: 'Which word rhymes?',
+    instruction,
     prompt: target,
     emoji: '🎵',
     speech: {
-      utterances: [target],
-      label: 'Hear it',
+      utterances: isFr
+        ? [
+            { text: 'Quel mot rime avec', lang: 'fr-FR' },
+            { text: target, lang: 'en-GB' },
+          ]
+        : ['Which word rhymes with', target],
+      lang: 'en-GB',
+      label: isFr ? 'Écouter' : 'Hear it',
+      readChoices: true,
+      choicesLang: 'en-GB',
     },
     correct: answer,
     distractors: rng.sample(others, 3),
-    explanation: `"${target}" and "${answer}" rhyme.`,
+    explanation: isFr
+      ? `«\u00a0${target}\u00a0» et «\u00a0${answer}\u00a0» riment.`
+      : `"${target}" and "${answer}" rhyme.`,
   });
 }
 
-function sightWord(rng: Rng): Question {
-  return sightWordFor(rng, rng.pick(SIGHT_WORDS));
+function sightWord(rng: Rng, lang: AppLanguage = 'en'): Question {
+  return sightWordFor(rng, rng.pick(SIGHT_WORDS), lang);
 }
 
 /** "Which one is spelled correctly?" for one specific sight word. */
-function sightWordFor(rng: Rng, word: string): Question {
+function sightWordFor(
+  rng: Rng,
+  word: string,
+  lang: AppLanguage = 'en',
+): Question {
+  const isFr = lang === 'fr';
   return makeChoice(rng, {
-    instruction: 'Which one is spelled correctly?',
+    instruction: isFr
+      ? 'Lequel est bien écrit\u00a0?'
+      : 'Which one is spelled correctly?',
     prompt: '👀',
     emoji: '📖',
     speech: {
       utterances: [word],
-      label: 'Hear it',
+      lang: 'en-GB',
+      label: isFr ? 'Écouter' : 'Hear it',
     },
     correct: word,
     distractors: misspellings(rng, word),
-    explanation: `The word is "${word}".`,
+    explanation: isFr ? `Le mot est «\u00a0${word}\u00a0».` : `The word is "${word}".`,
   });
 }

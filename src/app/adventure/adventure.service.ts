@@ -1,4 +1,5 @@
 import { Injectable, computed, inject } from '@angular/core';
+import { LanguageService } from '../core/language.service';
 import { profiledSignal } from '../core/stored-signal';
 import { Rng } from '../core/rng';
 import { PackOptionsService } from '../quiz/pack-options.service';
@@ -28,6 +29,7 @@ import { CreatureDef, CreatureTreasure, pickTreasure } from './creatures';
 @Injectable({ providedIn: 'root' })
 export class AdventureService {
   private readonly packOptions = inject(PackOptionsService);
+  private readonly lang = inject(LanguageService);
   private readonly state = profiledSignal<AdventureHistory>(
     'klg.adventure',
     emptyAdventureHistory(),
@@ -64,11 +66,27 @@ export class AdventureService {
     return true;
   }
 
-  /** Generates the next creature encounter for the current tier. */
+  /** Generates the next creature encounter for the current tier and language. */
   nextEncounter(): PlannedEncounter | null {
-    return pickNextEncounter(this.state(), new Rng(), (pack) =>
-      this.packOptions.selectionFor(pack),
+    return pickNextEncounter(
+      this.state(),
+      new Rng(),
+      (pack) => this.packOptions.selectionFor(pack),
+      this.lang.language(),
     );
+  }
+
+  /** Re-rolls the same creature's puzzle in the active language (e.g. after toggling EN/FR). */
+  regenerateEncounter(enc: PlannedEncounter): PlannedEncounter {
+    return {
+      ...enc,
+      question: enc.pack.generate(
+        enc.level,
+        new Rng(),
+        this.packOptions.selectionFor(enc.pack),
+        this.lang.language(),
+      ),
+    };
   }
 
   /** Records a right or wrong encounter answer, awarding a treasure on a win. */

@@ -52,7 +52,15 @@ export type StageMood = 'exploring' | 'puzzle' | 'celebrating' | 'frowning';
           [class.ahead-hint--left]="hint === 'left'"
           aria-hidden="true"
         >
-          {{ hint === 'right' ? 'Friend ahead →' : '← Friend back here' }}
+          {{
+            hint === 'right'
+              ? french()
+                ? 'Ami devant →'
+                : 'Friend ahead →'
+              : french()
+                ? '← Ami derrière'
+                : '← Friend back here'
+          }}
         </div>
       }
 
@@ -496,6 +504,7 @@ export class TrailStage {
   readonly mood = input<StageMood>('exploring');
   readonly zoomed = input(false);
   readonly snowy = input(false);
+  readonly french = input(false);
   readonly banner = input<string | null>(null);
   readonly giftEmoji = input<string | null>(null);
 

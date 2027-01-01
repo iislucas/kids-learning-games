@@ -55,13 +55,14 @@
 .playbar {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   margin-bottom: 12px;
 }
 
-/* The three things in the play bar are one raised white pill; only their size
+/* The controls in the play bar share one raised white pill; only their size
    and contents differ. */
 .playbar__back,
+.playbar__lang,
 .playbar__cog,
 .playbar__stars {
   display: inline-flex;
@@ -82,6 +83,20 @@
   font-size: 1.15rem;
 }
 
+.playbar__lang {
+  gap: 4px;
+  height: 44px;
+  padding: 0 10px;
+  font-size: 0.82rem;
+  font-weight: 800;
+}
+
+.playbar__lang:active,
+.playbar__cog:active {
+  transform: translateY(3px);
+  box-shadow: none;
+}
+
 .playbar__title {
   flex: 1;
   min-width: 0;
@@ -93,11 +108,6 @@
   .hint {
     font-size: 0.82rem;
   }
-}
-
-.playbar__cog:active {
-  transform: translateY(3px);
-  box-shadow: none;
 }
 
 .playbar__stars {

@@ -36,6 +36,17 @@
         }
       </div>
       <button
+        class="playbar__lang"
+        type="button"
+        (click)="toggleLanguage()"
+        [attr.aria-label]="
+          isFrench() ? 'Switch to English' : 'Passer en français'
+        "
+      >
+        <span aria-hidden="true">{{ langFlag() }}</span>
+        <span>{{ langShort() }}</span>
+      </button>
+      <button
         class="playbar__cog"
         type="button"
         (click)="openSetup()"
@@ -207,9 +218,13 @@
           <div class="bubble" data-prize-avoid aria-live="polite">
             <div class="bubble__say" [class.bubble__say--hidden]="bubbleSays() !== 'question'">
               @if (snap.retryState === 'missed') {
-                <p class="bubble__nudge bubble__nudge--missed">Ooh, not quite!</p>
+                <p class="bubble__nudge bubble__nudge--missed">
+                  {{ isFrench() ? 'Oups, pas tout à fait\u00a0!' : 'Ooh, not quite!' }}
+                </p>
               } @else if (snap.retryState === 'hinted') {
-                <p class="bubble__nudge bubble__nudge--retry">Have another go!</p>
+                <p class="bubble__nudge bubble__nudge--retry">
+                  {{ isFrench() ? 'Essaie encore\u00a0!' : 'Have another go!' }}
+                </p>
               } @else {
                 <p class="bubble__nudge bubble__nudge--empty" aria-hidden="true">&nbsp;</p>
               }
@@ -222,27 +237,49 @@
             <div class="bubble__say" [class.bubble__say--hidden]="bubbleSays() !== 'right'">
               @if (wasRetry()) {
                 @if (!snap.hintUsed) {
-                  <p class="bubble__prompt bubble__prompt--good">You found it! 🌟</p>
-                  <p class="bubble__instruction">Great sticking with it.</p>
+                  <p class="bubble__prompt bubble__prompt--good">
+                    {{ isFrench() ? 'Tu as trouvé\u00a0! 🌟' : 'You found it! 🌟' }}
+                  </p>
+                  <p class="bubble__instruction">
+                    {{
+                      isFrench()
+                        ? 'Bravo de ne pas avoir abandonné.'
+                        : 'Great sticking with it.'
+                    }}
+                  </p>
                 } @else {
-                  <p class="bubble__prompt bubble__prompt--good">That's it! 🌟</p>
-                  <p class="bubble__instruction">Now you know it.</p>
+                  <p class="bubble__prompt bubble__prompt--good">
+                    {{ isFrench() ? 'C’est ça\u00a0! 🌟' : "That's it! 🌟" }}
+                  </p>
+                  <p class="bubble__instruction">
+                    {{ isFrench() ? 'Maintenant tu le sais.' : 'Now you know it.' }}
+                  </p>
                 }
               } @else {
-                <p class="bubble__prompt bubble__prompt--good">Yes! 🎉</p>
+                <p class="bubble__prompt bubble__prompt--good">
+                  {{ isFrench() ? 'Bravo\u00a0! 🎉' : 'Yes! 🎉' }}
+                </p>
                 @if (starsJustWon() > 1) {
-                  <p class="bubble__instruction">+{{ starsJustWon() }} stars!</p>
+                  <p class="bubble__instruction">
+                    +{{ starsJustWon() }} {{ isFrench() ? 'étoiles\u00a0!' : 'stars!' }}
+                  </p>
                 } @else {
-                  <p class="bubble__instruction">+1 star</p>
+                  <p class="bubble__instruction">
+                    +1 {{ isFrench() ? 'étoile' : 'star' }}
+                  </p>
                 }
               }
             </div>
 
             <div class="bubble__say" [class.bubble__say--hidden]="bubbleSays() !== 'wrong'">
               @if (snap.showingRequestedHint) {
-                <p class="bubble__prompt bubble__prompt--hint">Here it is! 💡</p>
+                <p class="bubble__prompt bubble__prompt--hint">
+                  {{ isFrench() ? 'La voilà\u00a0! 💡' : 'Here it is! 💡' }}
+                </p>
               } @else {
-                <p class="bubble__prompt bubble__prompt--bad">Not quite!</p>
+                <p class="bubble__prompt bubble__prompt--bad">
+                  {{ isFrench() ? 'Pas tout à fait\u00a0!' : 'Not quite!' }}
+                </p>
               }
               <!-- Counting is taught by counting them, so number each one. -->
               <app-question-prompt [question]="snap.question" [numbered]="true" />
@@ -308,7 +345,7 @@
             type="button"
             (click)="showHint()"
           >
-            Show me 💡
+            {{ isFrench() ? 'Montre-moi 💡' : 'Show me 💡' }}
           </button>
         } @else {
           <button
@@ -320,7 +357,15 @@
             type="button"
             (click)="next()"
           >
-            {{ snap.awaitingRetry ? 'Try again ↺' : 'Next →' }}
+            {{
+              snap.awaitingRetry
+                ? isFrench()
+                  ? 'Réessayer ↺'
+                  : 'Try again ↺'
+                : isFrench()
+                  ? 'Suivant →'
+                  : 'Next →'
+            }}
           </button>
         }
       }

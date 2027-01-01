@@ -1,14 +1,32 @@
+import { AppLanguage } from '../core/language';
 import { Rng } from '../core/rng';
 import { ClockTime, MinuteStep } from './clock-time';
 
+/** One spoken chunk, optionally overriding the voice language or highlighting a choice button. */
+export interface SpeechCue {
+  text: string;
+  /** BCP-47 language override for this cue (e.g. `'fr-FR'` for a French word in an English prompt). */
+  lang?: string;
+  /** When set, highlights this choice button (`0..n-1`) while the cue is spoken. */
+  choiceIndex?: number;
+}
+
 /** Spoken audio cues read aloud when a question appears or the speaker button is tapped. */
 export interface QuestionSpeech {
-  /** Words or individual letters spoken in order with short pauses. */
-  utterances: string[];
-  /** BCP-47 language tag (defaults to 'en-GB'). */
+  /** Words, phrases, or individual letters spoken in order with short pauses. */
+  utterances: (string | SpeechCue)[];
+  /** Default BCP-47 language tag for utterances without an explicit override (defaults to `'en-GB'`). */
   lang?: string;
-  /** Accessible / visible label for the replay button, e.g. "Hear it". */
+  /** Accessible / visible label for the replay button, e.g. "Hear it" or "Écouter". */
   label?: string;
+  /**
+   * When true on a `choice` question, reads each answer choice aloud in button
+   * order after the prompt and highlights each button as it is spoken — so
+   * younger kids who cannot read yet can answer by ear.
+   */
+  readChoices?: boolean;
+  /** BCP-47 language tag for reading answer choices (defaults to `lang`). */
+  choicesLang?: string;
 }
 
 /**
@@ -188,7 +206,7 @@ export interface Challenge {
    * The complete question set, in a freshly shuffled order. Its length is the
    * length of the round.
    */
-  deck(rng: Rng): Question[];
+  deck(rng: Rng, lang?: AppLanguage): Question[];
 }
 
 /**
@@ -205,7 +223,7 @@ export function completeSet<T>(parts: {
   short: string;
   emoji: string;
   items: readonly T[];
-  ask: (rng: Rng, item: T) => Question;
+  ask: (rng: Rng, item: T, lang?: AppLanguage) => Question;
   goal?: string;
   requires?: Challenge['requires'];
 }): Challenge {
@@ -213,7 +231,8 @@ export function completeSet<T>(parts: {
   return {
     ...rest,
     goal: goal ?? `Get all ${items.length} right!`,
-    deck: (rng: Rng) => rng.shuffle(items).map((item) => ask(rng, item)),
+    deck: (rng: Rng, lang?: AppLanguage) =>
+      rng.shuffle(items).map((item) => ask(rng, item, lang)),
   };
 }
 
@@ -231,8 +250,13 @@ export interface QuestionPack {
    * `Challenge`; the map lays these out as places to visit.
    */
   challenges?: Challenge[];
-  /** Generates one question for the given 1-based level. */
-  generate(level: number, rng: Rng, selection: PackSelection): Question;
+  /** Generates one question for the given 1-based level (optionally localised to `lang`). */
+  generate(
+    level: number,
+    rng: Rng,
+    selection: PackSelection,
+    lang?: AppLanguage,
+  ): Question;
   /**
    * Extra availability rule, on top of the generic "an option this level uses
    * is empty" check. Only needed where a level draws from a subset of an

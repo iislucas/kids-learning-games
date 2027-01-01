@@ -1,3 +1,4 @@
+import { AppLanguage, bcp47For } from '../../core/language';
 import { Rng } from '../../core/rng';
 import {
   Challenge,
@@ -13,6 +14,10 @@ interface Thing {
   emoji: string;
   one: string;
   many: string;
+  oneFr: string;
+  manyFr: string;
+  /** True when French uses "d'" instead of "de " (starts with a vowel). */
+  elideFr?: boolean;
 }
 
 /**
@@ -20,21 +25,21 @@ interface Thing {
  * that looks like the game's own ⭐ rewards.
  */
 const THINGS: Thing[] = [
-  { emoji: '🌼', one: 'flower', many: 'flowers' },
-  { emoji: '🌳', one: 'tree', many: 'trees' },
-  { emoji: '🐱', one: 'cat', many: 'cats' },
-  { emoji: '🐶', one: 'dog', many: 'dogs' },
-  { emoji: '🍎', one: 'apple', many: 'apples' },
-  { emoji: '🐟', one: 'fish', many: 'fish' },
-  { emoji: '🦆', one: 'duck', many: 'ducks' },
-  { emoji: '🦋', one: 'butterfly', many: 'butterflies' },
-  { emoji: '🎈', one: 'balloon', many: 'balloons' },
-  { emoji: '🚗', one: 'car', many: 'cars' },
-  { emoji: '🍓', one: 'strawberry', many: 'strawberries' },
-  { emoji: '🐸', one: 'frog', many: 'frogs' },
+  { emoji: '🌼', one: 'flower', many: 'flowers', oneFr: 'fleur', manyFr: 'fleurs' },
+  { emoji: '🌳', one: 'tree', many: 'trees', oneFr: 'arbre', manyFr: 'arbres', elideFr: true },
+  { emoji: '🐱', one: 'cat', many: 'cats', oneFr: 'chat', manyFr: 'chats' },
+  { emoji: '🐶', one: 'dog', many: 'dogs', oneFr: 'chien', manyFr: 'chiens' },
+  { emoji: '🍎', one: 'apple', many: 'apples', oneFr: 'pomme', manyFr: 'pommes' },
+  { emoji: '🐟', one: 'fish', many: 'fish', oneFr: 'poisson', manyFr: 'poissons' },
+  { emoji: '🦆', one: 'duck', many: 'ducks', oneFr: 'canard', manyFr: 'canards' },
+  { emoji: '🦋', one: 'butterfly', many: 'butterflies', oneFr: 'papillon', manyFr: 'papillons' },
+  { emoji: '🎈', one: 'balloon', many: 'balloons', oneFr: 'ballon', manyFr: 'ballons' },
+  { emoji: '🚗', one: 'car', many: 'cars', oneFr: 'voiture', manyFr: 'voitures' },
+  { emoji: '🍓', one: 'strawberry', many: 'strawberries', oneFr: 'fraise', manyFr: 'fraises' },
+  { emoji: '🐸', one: 'frog', many: 'frogs', oneFr: 'grenouille', manyFr: 'grenouilles' },
   // Its place on the map is a beach.
-  { emoji: '🐚', one: 'shell', many: 'shells' },
-  { emoji: '🦀', one: 'crab', many: 'crabs' },
+  { emoji: '🐚', one: 'shell', many: 'shells', oneFr: 'coquillage', manyFr: 'coquillages' },
+  { emoji: '🦀', one: 'crab', many: 'crabs', oneFr: 'crabe', manyFr: 'crabes' },
 ];
 
 /** The numbers each level counts up to, from 1. */
@@ -58,7 +63,7 @@ const COUNTING_CHALLENGES: Challenge[] = [1, 6, 11, 16].map((from) => {
     short: `…${to}`,
     emoji: '🐚',
     items: range(from, to),
-    ask: countingQuestion,
+    ask: (rng, amount, lang) => countingQuestion(rng, amount, lang),
   });
 });
 
@@ -83,21 +88,46 @@ export const countingPack: QuestionPack = {
   ],
   challenges: COUNTING_CHALLENGES,
 
-  generate(level: number, rng: Rng, _selection: PackSelection): Question {
+  generate(
+    level: number,
+    rng: Rng,
+    _selection: PackSelection,
+    lang: AppLanguage = 'en',
+  ): Question {
     const max = LEVEL_MAX[level] ?? LEVEL_MAX[1];
-    return countingQuestion(rng, rng.int(1, max));
+    return countingQuestion(rng, rng.int(1, max), lang);
   },
 };
 
-/** "How many cats?" with that many cats to count. */
-function countingQuestion(rng: Rng, amount: number): Question {
+/** "How many cats?" / "Combien de chats ?" with that many things to count. */
+function countingQuestion(
+  rng: Rng,
+  amount: number,
+  lang: AppLanguage = 'en',
+): Question {
   const thing = rng.pick(THINGS);
-  const name = amount === 1 ? thing.one : thing.many;
+  const isFr = lang === 'fr';
+  const instruction = isFr
+    ? `Combien ${thing.elideFr ? "d'" : 'de '}${thing.manyFr}\u00a0?`
+    : `How many ${thing.many}?`;
+  const explanation = isFr
+    ? amount === 1
+      ? `Il y a juste 1 ${thing.oneFr}.`
+      : `Il y a ${amount} ${thing.manyFr}.`
+    : amount === 1
+      ? `There is just 1 ${thing.one}.`
+      : `There are ${amount} ${thing.many}.`;
+
   const question = makeChoice(rng, {
-    instruction: `How many ${thing.many}?`,
+    instruction,
     // The things themselves are the question (see `count`); this is only what
     // tells two counts of different things apart.
     prompt: thing.emoji,
+    speech: {
+      utterances: [instruction],
+      lang: bcp47For(lang),
+      label: isFr ? 'Écouter' : 'Hear it',
+    },
     correct: String(amount),
     // Neighbouring numbers: miscounting by one is the mistake worth catching,
     // and a far-off number could be ruled out without counting at all.
@@ -107,7 +137,7 @@ function countingQuestion(rng: Rng, amount: number): Question {
     }),
     // The play screen numbers each thing alongside this, which does the
     // counting out loud better than a long list of numbers would.
-    explanation: amount === 1 ? `There is just 1 ${name}.` : `There are ${amount} ${name}.`,
+    explanation,
   });
   return { ...question, count: { emoji: thing.emoji, amount } };
 }

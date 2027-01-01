@@ -1,3 +1,4 @@
+import { AppLanguage, bcp47For } from '../../core/language';
 import { Rng } from '../../core/rng';
 import {
   Challenge,
@@ -63,7 +64,7 @@ const MATHS_CHALLENGES: Challenge[] = [
       emoji: '✖️',
       requires: { optionId: TABLES_OPTION.id, value: choice.value },
       items: FACT_RANGE,
-      ask: (rng, b) => multiplicationFact(rng, table, b),
+      ask: (rng, b, lang) => multiplicationFact(rng, table, b, lang),
     });
   }),
   ...FACT_RANGE.map((n) =>
@@ -73,7 +74,7 @@ const MATHS_CHALLENGES: Challenge[] = [
       short: `+${n}`,
       emoji: '➕',
       items: FACT_RANGE,
-      ask: (rng, b) => additionFact(rng, n, b),
+      ask: (rng, b, lang) => additionFact(rng, n, b, lang),
     }),
   ),
   // The exact inverse of the adding family: `n + b` becomes `(n + b) − n`, so
@@ -86,7 +87,7 @@ const MATHS_CHALLENGES: Challenge[] = [
       short: `−${n}`,
       emoji: '➖',
       items: FACT_RANGE,
-      ask: (rng, b) => subtractionFact(rng, n + b, n),
+      ask: (rng, b, lang) => subtractionFact(rng, n + b, n, lang),
     }),
   ),
 ];
@@ -119,27 +120,32 @@ export const mathsPack: QuestionPack = {
   options: [TABLES_OPTION, OPERATIONS_OPTION],
   challenges: MATHS_CHALLENGES,
 
-  generate(level: number, rng: Rng, selection: PackSelection): Question {
+  generate(
+    level: number,
+    rng: Rng,
+    selection: PackSelection,
+    lang: AppLanguage = 'en',
+  ): Question {
     const tables = selected(selection, TABLES_OPTION).map(Number);
 
     switch (level) {
       case 1:
-        return addition(rng, 1, 9, 10);
+        return addition(rng, 1, 9, 10, lang);
       case 2:
-        return addition(rng, 2, 18, 20);
+        return addition(rng, 2, 18, 20, lang);
       case 3:
-        return subtraction(rng, 20);
+        return subtraction(rng, 20, lang);
       case 4:
         switch (rng.pick(effectiveOperations(selection))) {
           case 'multiply':
-            return multiplication(rng, tables);
+            return multiplication(rng, tables, lang);
           case 'subtract':
-            return subtraction(rng, 25);
+            return subtraction(rng, 25, lang);
           default:
-            return addition(rng, 2, 20, 25);
+            return addition(rng, 2, 20, 25, lang);
         }
       default:
-        return multiplication(rng, tables);
+        return multiplication(rng, tables, lang);
     }
   },
 
@@ -162,55 +168,106 @@ function effectiveOperations(selection: PackSelection): string[] {
   return operations.filter((operation) => operation !== 'multiply');
 }
 
-function addition(rng: Rng, min: number, max: number, total: number): Question {
+function addition(
+  rng: Rng,
+  min: number,
+  max: number,
+  total: number,
+  lang: AppLanguage = 'en',
+): Question {
   const a = rng.int(min, Math.max(min, total - min));
   const b = rng.int(min, Math.max(min, Math.min(max, total - a)));
-  return additionFact(rng, a, b);
+  return additionFact(rng, a, b, lang);
 }
 
 /** One specific sum. Shared so a challenge deck asks it exactly as a round does. */
-function additionFact(rng: Rng, a: number, b: number): Question {
+function additionFact(
+  rng: Rng,
+  a: number,
+  b: number,
+  lang: AppLanguage = 'en',
+): Question {
   const answer = a + b;
+  const isFr = lang === 'fr';
   return makeChoice(rng, {
     prompt: `${a} + ${b} = ?`,
     emoji: '➕',
+    speech: {
+      utterances: [isFr ? `Combien font ${a} plus ${b}\u00a0?` : `What is ${a} plus ${b}?`],
+      lang: bcp47For(lang),
+      label: isFr ? 'Écouter' : 'Hear it',
+    },
     correct: String(answer),
     distractors: numericDistractors(rng, answer, { min: 0, spread: 3 }),
     explanation: `${a} + ${b} = ${answer}`,
   });
 }
 
-function subtraction(rng: Rng, max: number): Question {
+function subtraction(
+  rng: Rng,
+  max: number,
+  lang: AppLanguage = 'en',
+): Question {
   // Pick the larger number first so the answer is never negative.
   const a = rng.int(3, max);
-  return subtractionFact(rng, a, rng.int(1, a));
+  return subtractionFact(rng, a, rng.int(1, a), lang);
 }
 
 /** One specific take-away, `a − b`. */
-function subtractionFact(rng: Rng, a: number, b: number): Question {
+function subtractionFact(
+  rng: Rng,
+  a: number,
+  b: number,
+  lang: AppLanguage = 'en',
+): Question {
   const answer = a - b;
+  const isFr = lang === 'fr';
   return makeChoice(rng, {
     prompt: `${a} − ${b} = ?`,
     emoji: '➖',
+    speech: {
+      utterances: [
+        isFr ? `Combien font ${a} moins ${b}\u00a0?` : `What is ${a} minus ${b}?`,
+      ],
+      lang: bcp47For(lang),
+      label: isFr ? 'Écouter' : 'Hear it',
+    },
     correct: String(answer),
     distractors: numericDistractors(rng, answer, { min: 0, spread: 3 }),
     explanation: `${a} − ${b} = ${answer}`,
   });
 }
 
-function multiplication(rng: Rng, tables: number[]): Question {
+function multiplication(
+  rng: Rng,
+  tables: number[],
+  lang: AppLanguage = 'en',
+): Question {
   // Unreachable safety net: a level whose tables are all off is not offered in
   // the first place. Falling back beats throwing mid-round if that ever slips.
   const pool = tables.length > 0 ? tables : [2, 5, 10];
-  return multiplicationFact(rng, rng.pick(pool), rng.int(1, FACTS_PER_FAMILY));
+  return multiplicationFact(rng, rng.pick(pool), rng.int(1, FACTS_PER_FAMILY), lang);
 }
 
 /** One specific times fact, `a × b`. */
-function multiplicationFact(rng: Rng, a: number, b: number): Question {
+function multiplicationFact(
+  rng: Rng,
+  a: number,
+  b: number,
+  lang: AppLanguage = 'en',
+): Question {
   const answer = a * b;
+  const isFr = lang === 'fr';
   return makeChoice(rng, {
     prompt: `${a} × ${b} = ?`,
     emoji: '✖️',
+    speech: {
+      utterances: [
+        isFr ? `Combien font ${a} fois ${b}\u00a0?` : `What is ${a} times ${b}?`,
+      ],
+      lang: bcp47For(lang),
+      label: isFr ? 'Écouter' : 'Hear it',
+    },
     correct: String(answer),
     // Near-miss multiples are the mistakes children actually make, so they
     // make far better distractors than random numbers.

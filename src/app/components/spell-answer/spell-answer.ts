@@ -11,6 +11,7 @@ import {
   untracked,
 } from '@angular/core';
 import { AudioService } from '../../core/audio.service';
+import { LanguageService } from '../../core/language.service';
 import { SpeechService } from '../../core/speech.service';
 import { SpellAnswer, SpellQuestion } from '../../quiz/question.types';
 import {
@@ -134,13 +135,13 @@ interface SlotView {
           (click)="submit()"
         >
           @if (revealOutcome() === 'right') {
-            Spot on! ✓
+            {{ isFrench() ? 'Bravo\u00a0! ✓' : 'Spot on! ✓' }}
           } @else if (revealOutcome() === 'wrong') {
-            Not quite
+            {{ isFrench() ? 'Pas tout à fait' : 'Not quite' }}
           } @else if (justMissed()) {
-            Ooh, not quite!
+            {{ isFrench() ? 'Oups, pas tout à fait\u00a0!' : 'Ooh, not quite!' }}
           } @else {
-            Check! ✓
+            {{ isFrench() ? 'Vérifier\u00a0! ✓' : 'Check! ✓' }}
           }
         </button>
       </div>
@@ -394,6 +395,9 @@ interface SlotView {
 export class SpellAnswerInput {
   private readonly audio = inject(AudioService);
   private readonly speech = inject(SpeechService);
+  private readonly lang = inject(LanguageService);
+
+  readonly isFrench = this.lang.isFrench;
 
   readonly question = input.required<SpellQuestion>();
   readonly answer = input<SpellAnswer | null>(null);

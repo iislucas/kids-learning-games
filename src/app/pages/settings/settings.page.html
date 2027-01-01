@@ -154,6 +154,44 @@
   </section>
 
   <section class="card block">
+    <h2>Language &amp; voice</h2>
+    <p class="hint">
+      Switch between English and Français anytime, and have questions and
+      answers read aloud for younger kids.
+    </p>
+    <div class="lang-row" role="group" aria-label="Language">
+      @for (item of languages; track item.id) {
+        <button
+          class="lang-chip"
+          type="button"
+          [class.lang-chip--on]="activeLanguage() === item.id"
+          [attr.aria-pressed]="activeLanguage() === item.id"
+          (click)="chooseLanguage(item.id)"
+        >
+          <span aria-hidden="true">{{ item.flag }}</span>
+          <span>{{ item.label }}</span>
+        </button>
+      }
+    </div>
+    <label class="toggle">
+      <input
+        type="checkbox"
+        [checked]="readAloud()"
+        (change)="toggleReadAloud()"
+      />
+      <span>Read questions &amp; answers aloud</span>
+    </label>
+    <button
+      class="btn btn--ghost"
+      type="button"
+      [disabled]="!soundsEnabled()"
+      (click)="testVoice()"
+    >
+      🔊 {{ activeLanguage() === 'fr' ? 'Tester la voix' : 'Test voice' }}
+    </button>
+  </section>
+
+  <section class="card block">
     <h2>Sound</h2>
     <label class="toggle">
       <input type="checkbox" [checked]="soundsEnabled()" (change)="toggleSounds()" />

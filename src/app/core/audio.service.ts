@@ -20,6 +20,11 @@ export class AudioService {
   private readonly media = inject(MediaService);
 
   readonly soundsEnabled = profiledSignal('klg.audio.sounds', true);
+  /**
+   * Automatically reads questions (and text choices) aloud so younger kids who
+   * cannot read yet can understand and answer every question by ear.
+   */
+  readonly readAloud = profiledSignal('klg.audio.readAloud', true);
   /** Off by default — background music is divisive, and it is a big download. */
   readonly musicEnabled = profiledSignal('klg.audio.music', false);
 
@@ -104,6 +109,10 @@ export class AudioService {
 
   toggleSounds(): void {
     this.soundsEnabled.set(!this.soundsEnabled());
+  }
+
+  toggleReadAloud(): void {
+    this.readAloud.set(!this.readAloud());
   }
 
   toggleMusic(): void {

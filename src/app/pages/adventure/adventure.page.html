@@ -37,6 +37,17 @@
       <button
         class="pill pill--icon"
         type="button"
+        (click)="toggleLanguage()"
+        [attr.aria-label]="
+          isFrench() ? 'Switch to English' : 'Passer en français'
+        "
+      >
+        {{ langFlag() }}
+      </button>
+
+      <button
+        class="pill pill--icon"
+        type="button"
         (click)="toggleSounds()"
         [attr.aria-pressed]="soundsOn()"
         [attr.aria-label]="soundsOn() ? 'Turn sound off' : 'Turn sound on'"
@@ -65,13 +76,13 @@
       aria-label="Take the easier downhill trail"
     >
       <span aria-hidden="true">⬇️</span>
-      <span>Easier</span>
+      <span>{{ isFrench() ? 'Facile' : 'Easier' }}</span>
     </button>
 
     <div class="zone-badge">
       <span class="zone-badge__title">
         <span aria-hidden="true">{{ zone().emoji }}</span>
-        <strong>{{ zone().name }}</strong>
+        <strong>{{ isFrench() ? zone().nameFr : zone().name }}</strong>
       </span>
       <span
         class="zone-badge__peaks"
@@ -92,7 +103,7 @@
       (click)="goHarder()"
       aria-label="Take the harder uphill trail"
     >
-      <span>Harder</span>
+      <span>{{ isFrench() ? 'Dur' : 'Harder' }}</span>
       <span aria-hidden="true">⬆️</span>
     </button>
   </nav>
@@ -106,6 +117,7 @@
     [mood]="mood()"
     [zoomed]="zoomed()"
     [snowy]="isSnowy()"
+    [french]="isFrench()"
     [banner]="tierBanner()"
     [giftEmoji]="wonTreasure()?.emoji ?? null"
     (jumpRequested)="jump()"
@@ -161,7 +173,9 @@
         @if (stage().sparklesPicked > 0) {
           <span class="sparkle-pill">✨ {{ stage().sparklesPicked }}</span>
         } @else {
-          <span class="hint">Walk &amp; hop!</span>
+          <span class="hint">{{
+            isFrench() ? 'Marche & saute !' : 'Walk & hop!'
+          }}</span>
         }
       </div>
 
@@ -171,7 +185,7 @@
         aria-label="Jump"
         (pointerdown)="jump($event)"
       >
-        ⬆️ Jump
+        {{ isFrench() ? '⬆️ Sauter' : '⬆️ Jump' }}
       </button>
     </section>
   } @else if (activeEncounter(); as enc) {
@@ -179,7 +193,9 @@
       <div class="card deck-card" [style.--accent]="enc.creature.colour">
         <div class="who-bar">
           <span class="who-bar__tag">{{ enc.creature.name }}</span>
-          <span class="who-bar__role">{{ enc.creature.title }}</span>
+          <span class="who-bar__role">{{
+            isFrench() ? enc.creature.titleFr : enc.creature.title
+          }}</span>
           <button
             type="button"
             class="mode-pill"
@@ -193,18 +209,24 @@
             (click)="toggleHintMode()"
           >
             @if (revealOnWrong()) {
-              <span aria-hidden="true">💡</span> Hints
+              <span aria-hidden="true">💡</span>
+              {{ isFrench() ? 'Indices' : 'Hints' }}
             } @else {
-              <span aria-hidden="true">🔍</span> Find it
+              <span aria-hidden="true">🔍</span>
+              {{ isFrench() ? 'Trouver' : 'Find it' }}
             }
           </button>
         </div>
 
         @if (mood() === 'puzzle') {
           @if (attempts() > 0) {
-            <p class="who-say who-say--missed" role="status">Ooh, not quite!</p>
+            <p class="who-say who-say--missed" role="status">
+              {{ isFrench() ? 'Oups, pas tout à fait !' : 'Ooh, not quite!' }}
+            </p>
           } @else {
-            <p class="who-say">{{ enc.creature.greeting }}</p>
+            <p class="who-say">{{
+              isFrench() ? enc.creature.greetingFr : enc.creature.greeting
+            }}</p>
           }
           @if (enc.question.instruction) {
             <p class="puzzle-instruction">{{ enc.question.instruction }}</p>
@@ -249,16 +271,26 @@
               type="button"
               (click)="showHint()"
             >
-              Show me 💡
+              {{ isFrench() ? 'Montre-moi 💡' : 'Show me 💡' }}
             </button>
           }
         } @else if (mood() === 'celebrating') {
           <div class="outcome" role="status">
             @if (foundOnRetry()) {
-              <p class="outcome__line">You found it! 🌟</p>
-              <p class="hint">Great sticking with it — let's keep going!</p>
+              <p class="outcome__line">
+                {{ isFrench() ? 'Tu as trouvé ! 🌟' : 'You found it! 🌟' }}
+              </p>
+              <p class="hint">
+                {{
+                  isFrench()
+                    ? 'Bravo pour ta persévérance — on continue !'
+                    : "Great sticking with it — let's keep going!"
+                }}
+              </p>
             } @else {
-              <p class="outcome__line">{{ enc.creature.happyLine }}</p>
+              <p class="outcome__line">{{
+                isFrench() ? enc.creature.happyLineFr : enc.creature.happyLine
+              }}</p>
               @if (wonTreasure(); as treasure) {
                 <div class="gift">
                   <span class="gift__emoji" aria-hidden="true">{{
@@ -267,7 +299,11 @@
                   <div>
                     <strong>{{ treasure.name }}</strong>
                     <span class="hint">
-                      Added to your satchel · +{{ starsJustWon() }} ⭐
+                      {{
+                        isFrench()
+                          ? 'Ajouté à ton sac · +' + starsJustWon() + ' ⭐'
+                          : 'Added to your satchel · +' + starsJustWon() + ' ⭐'
+                      }}
                     </span>
                   </div>
                 </div>
@@ -284,15 +320,19 @@
               type="button"
               (click)="resumeExploring()"
             >
-              Keep exploring →
+              {{ isFrench() ? 'Continuer l’aventure →' : 'Keep exploring →' }}
             </button>
           </div>
         } @else if (mood() === 'frowning') {
           <div class="outcome" role="status">
             @if (showingRequestedHint()) {
-              <p class="outcome__line">💡 Here it is!</p>
+              <p class="outcome__line">
+                {{ isFrench() ? '💡 La voilà !' : '💡 Here it is!' }}
+              </p>
             } @else {
-              <p class="outcome__line">😔 {{ enc.creature.frownLine }}</p>
+              <p class="outcome__line">
+                😔 {{ isFrench() ? enc.creature.frownLineFr : enc.creature.frownLine }}
+              </p>
             }
             @if (enc.question.explanation) {
               <p class="outcome__hint">{{ enc.question.explanation }}</p>
@@ -326,7 +366,7 @@
               type="button"
               (click)="resumeExploring()"
             >
-              Keep exploring →
+              {{ isFrench() ? 'Continuer l’aventure →' : 'Keep exploring →' }}
             </button>
           </div>
         }
