@@ -95,22 +95,25 @@ on the map as well, follow the
 
 ### Kinds of question
 
-Every question has a `kind`. Today there are two: `choice` (pick the right one
-of up to four buttons) and `clock` (drag or step the hour and minute hands on an
-analog clock face to match a time). The rest of the game is written so that
-another kind (typing a number, putting pictures in order) can be added without
-touching rounds, stars, retries, challenges or the map:
+Every question has a `kind`. Today there are three: `choice` (pick the right one
+of up to four buttons), `clock` (drag or step the hour and minute hands on an
+analog clock face to match a time), and `spell` (tap letter tiles into word
+slots — either filling guided blanks or rearranging all letters). The rest of
+the game is written so that another kind can be added without touching rounds,
+stars, retries, challenges or the map:
 
 - **What a question shows** is shared by every kind: the prompt, a picture,
-  things to count or a clock face, drawn by
+  things to count, a clock face, or a replayable speaker button (`speech` via
+  [`SpeechService`](src/app/core/speech.service.ts)), drawn by
   [`question-prompt`](src/app/components/question-prompt/question-prompt.ts).
 - **How it is answered** belongs to the kind. Its rules live in
   [`game-kinds.ts`](src/app/quiz/game-kinds.ts): marking an answer, telling two
   questions apart for "never twice running", what makes one malformed (which
   the pack specs use), and what to say before a retry. Its controls are a
   component of their own —
-  [`choice-answers`](src/app/components/choice-answers/choice-answers.ts) or
-  [`clock-answer`](src/app/components/clock-answer/clock-answer.ts) — which the
+  [`choice-answers`](src/app/components/choice-answers/choice-answers.ts),
+  [`clock-answer`](src/app/components/clock-answer/clock-answer.ts) or
+  [`spell-answer`](src/app/components/spell-answer/spell-answer.ts) — which the
   play screen picks with a `@switch` on the kind.
 
 `QuizSession` only ever calls `isCorrect` and `questionKey`, so it has no idea
@@ -218,14 +221,14 @@ something.
 
 Challenges are declared on the pack that owns their content
 ([`Challenge`](src/app/quiz/question.types.ts)) and flattened into a registry by
-[`challenges.ts`](src/app/quiz/challenges.ts). There are 57: the eleven times
+[`challenges.ts`](src/app/quiz/challenges.ts). There are 60: the eleven times
 tables, the ten adding families, the ten take-away families, six clock-telling
 challenges (o'clock, half past, quarter hours, setting the hands, French time
-and 5-minute steps), the three word bands plus sight words and rhymes, the five
-French topics plus numbers, the four quiz topics, and four counting bands (1–5
-up to 16–20). One is played with `?challenge=<id>` on the play screen;
-`QuizSession` takes the deck instead of generating, and the round is as long as
-the deck.
+and 5-minute steps), three beginner alphabet & word-building challenges plus the
+three spelling word bands, sight words and rhymes, the five French topics plus
+numbers, the four quiz topics, and four counting bands (1–5 up to 16–20). One is
+played with `?challenge=<id>` on the play screen; `QuizSession` takes the deck
+instead of generating, and the round is as long as the deck.
 
 A take-away family is the exact inverse of its adding family — `n + b` becomes
 `(n + b) − n`, so both have the answers 1–10 and can be practised against each
@@ -238,7 +241,7 @@ The spot stays on the map, struck through, saying which setting closed it.
 
 ### The map (`/`)
 
-The 57 challenges are places in a landscape the fox walks around in eight
+The 60 challenges are places in a landscape the fox walks around in eight
 directions. **Tapping is the whole interface** — tap the ground and she walks
 there, tap a place and she walks to it and it opens. Arrow keys and WASD work
 too, for a laptop.

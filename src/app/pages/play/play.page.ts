@@ -12,16 +12,20 @@ import { AppPathPatterns, Views } from '../../app.config';
 import { RoutingService } from '../../routing/routing.service';
 import { withParam } from '../../routing/routing.utils';
 import { AudioService } from '../../core/audio.service';
+import { HintModeService } from '../../core/hint-mode.service';
+import { ResolvedHintMode, resolveHintMode } from '../../core/hint-mode';
+import { ProfileService } from '../../core/profile.service';
+import { SpeechService } from '../../core/speech.service';
 import { Rng } from '../../core/rng';
 import { ProgressService } from '../../core/progress.service';
 import { Prize } from '../../core/prizes';
-import { Badge, badgesFor } from '../../core/mastery';
+import { Badge, badgesFor, hasBadge } from '../../core/mastery';
 import { MasteryService } from '../../core/mastery.service';
 import { MediaService } from '../../media/media.service';
 import { AnimationName } from '../../media/media.types';
 import { findPack } from '../../quiz/pack-registry';
 import { ChallengeRef, findChallenge, isChallengeAvailable } from '../../quiz/challenges';
-import { Answer, QuestionPack } from '../../quiz/question.types';
+import { Answer, ChoiceAnswer, QuestionPack } from '../../quiz/question.types';
 import { retryHintFor } from '../../quiz/game-kinds';
 import { PackOptionsService } from '../../quiz/pack-options.service';
 import {
@@ -38,12 +42,18 @@ import { GameSetup } from '../../components/game-setup/game-setup';
 import { QuestionPrompt } from '../../components/question-prompt/question-prompt';
 import { ChoiceAnswers } from '../../components/choice-answers/choice-answers';
 import { ClockAnswerInput } from '../../components/clock-answer/clock-answer';
+import { SpellAnswerInput } from '../../components/spell-answer/spell-answer';
 
 /**
  * How long the result stays on screen before moving on. A wrong answer lingers
  * because there is an explanation to read before the question comes back.
  */
 const REVEAL_MS = { correct: 1500, wrong: 3200 };
+/** Short beat before auto-speaking a new question so it does not clash with tap audio. */
+const AUTO_SPEAK_DELAY_MS = 240;
+
+/** How long the character stays in the wrong pose after a miss in find-it mode. */
+const WRONG_ANIM_MS = 1100;
 
 @Component({
   selector: 'app-play-page',
@@ -56,6 +66,7 @@ const REVEAL_MS = { correct: 1500, wrong: 3200 };
     QuestionPrompt,
     ChoiceAnswers,
     ClockAnswerInput,
+    SpellAnswerInput,
   ],
   templateUrl: './play.page.html',
   styleUrl: './play.page.scss',
@@ -64,6 +75,9 @@ export class PlayPage {
   private readonly router: RoutingService<AppPathPatterns> =
     inject(RoutingService<AppPathPatterns>);
   private readonly audio = inject(AudioService);
+  private readonly hintModes = inject(HintModeService);
+  private readonly profileService = inject(ProfileService);
+  private readonly speech = inject(SpeechService);
   private readonly progress = inject(ProgressService);
   private readonly mastery = inject(MasteryService);
   private readonly media = inject(MediaService);
@@ -149,6 +163,33 @@ export class PlayPage {
   });
 
   /**
+   * Per-place override set by tapping the character to make mistakes easier
+   * (`show`) or harder (`find`). Cleared when switching to another place/level.
+   */
+  readonly hintModeOverride = signal<ResolvedHintMode | null>(null);
+
+  /**
+   * Whether wrong answers reveal the right answer (`show`) or ask her to keep
+   * trying (`find`). Automatically switches to `find` once she wins the gold
+   * star on a challenge (or above Level 1 in a normal round).
+   */
+  readonly hintMode = computed<ResolvedHintMode>(() => {
+    const challenge = this.challenge();
+    const hasClearedChallenge = challenge
+      ? hasBadge(this.mastery.recordFor(challenge.id), 'cleared')
+      : false;
+    return resolveHintMode({
+      setting: this.hintModes.setting(),
+      override: this.hintModeOverride(),
+      isChallenge: !!challenge,
+      hasClearedChallenge,
+      level: this.level(),
+    });
+  });
+
+  readonly revealOnWrong = computed(() => this.hintMode() === 'show');
+
+  /**
    * True when every level has been switched off for this pack. A challenge
    * carries its own questions, so it is playable regardless of the levels.
    */
@@ -170,8 +211,25 @@ export class PlayPage {
     return this.session()?.snapshot() ?? null;
   });
 
+  /** Indices of choice buttons already tried and wrong on the current question. */
+  readonly wrongChoiceIndices = computed<number[]>(() => {
+    const snap = this.snapshot();
+    if (!snap) return [];
+    return snap.wrongAnswers
+      .filter((answer): answer is ChoiceAnswer => answer.kind === 'choice')
+      .map((answer) => answer.index);
+  });
+
+  /** True after a mistake in find-it mode so she can tap "Show me 💡" if stuck. */
+  readonly canShowHint = computed(() => {
+    const snap = this.snapshot();
+    return !!snap && snap.phase === 'asking' && snap.attempts > 0;
+  });
+
   readonly animation = signal<AnimationName>('idle');
   readonly confettiTrigger = signal(0);
+  /** Bumped on each wrong try in find-it mode to pulse the clock / bubble feedback. */
+  readonly missedPulse = signal(0);
   readonly lastWasCorrect = signal<boolean | null>(null);
   readonly starsJustWon = signal(0);
   readonly newPrizes = signal<Prize[]>([]);
@@ -212,6 +270,7 @@ export class PlayPage {
   readonly prizesWonThisRound = signal<string[]>([]);
 
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private speechTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly homeHref = computed(() => this.router.hrefForView(Views.Home));
   readonly prizesHref = computed(() => this.router.hrefForView(Views.Prizes));
@@ -273,7 +332,10 @@ export class PlayPage {
   });
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.clearTimer());
+    inject(DestroyRef).onDestroy(() => {
+      this.clearTimer();
+      this.stopSpeech();
+    });
 
     // Start (or restart) a round whenever the pack, the level or the chosen
     // content changes. The selection is tracked via a string key because the
@@ -282,14 +344,37 @@ export class PlayPage {
       const pack = this.pack();
       const level = this.level();
       const playable = !this.nothingPlayable();
+      this.profileService.activeId();
       this.challengeRef();
       this.packOptions.selectionKeyFor(pack);
-      untracked(() => this.startRound(playable ? pack : undefined, level));
+      untracked(() => {
+        this.hintModeOverride.set(null);
+        this.startRound(playable ? pack : undefined, level);
+      });
+    });
+
+    // Read spoken prompts aloud when a question appears (or returns for a
+    // retry), and stop immediately when answering or opening setup so the
+    // character's own voice clips are never talked over.
+    effect(() => {
+      const snap = this.snapshot();
+      const setupOpen = this.showSetup();
+      untracked(() => {
+        this.stopSpeech();
+        if (setupOpen || !snap || snap.phase !== 'asking') return;
+        const spoken = snap.question.speech;
+        if (!spoken) return;
+        this.speechTimer = setTimeout(() => {
+          this.speechTimer = null;
+          this.speech.speak(spoken);
+        }, AUTO_SPEAK_DELAY_MS);
+      });
     });
   }
 
   private startRound(pack: QuestionPack | undefined, level: number): void {
     this.clearTimer();
+    this.stopSpeech();
     // A challenge deals its own complete set of questions; the deck is drawn
     // fresh each round so the order changes but the content cannot.
     const challenge = this.challenge();
@@ -325,12 +410,23 @@ export class PlayPage {
     this.levelParam.set(String(level));
   }
 
+  /**
+   * Tapped on the character to make mistakes easier (show the right answer) or
+   * harder (find it herself). Applies straight away without restarting the round.
+   */
+  toggleHintMode(): void {
+    const next: ResolvedHintMode = this.revealOnWrong() ? 'find' : 'show';
+    this.hintModeOverride.set(next);
+    this.audio.play('tap');
+  }
+
   private resetFeedback(): void {
     this.animation.set('idle');
     this.lastWasCorrect.set(null);
     this.starsJustWon.set(0);
     this.newPrizes.set([]);
     this.wasRetry.set(false);
+    this.missedPulse.set(0);
   }
 
   answer(given: Answer): void {
@@ -338,9 +434,10 @@ export class PlayPage {
     const pack = this.pack();
     if (!session || !pack) return;
 
-    const result = session.answer(given);
-    // Null means the tap was ignored (already answered, or round over).
+    const result = session.answer(given, { revealOnWrong: this.revealOnWrong() });
+    // Null means the tap was ignored (already answered, eliminated choice, or round over).
     if (!result) return;
+    this.stopSpeech();
     this.revision.update((n) => n + 1);
 
     this.lastWasCorrect.set(result.wasCorrect);
@@ -370,21 +467,47 @@ export class PlayPage {
       this.newPrizes.set([]);
     }
 
+    this.clearTimer();
+
     if (result.wasCorrect) {
       this.animation.set('correct');
       this.audio.play(this.newPrizes().length > 0 ? 'prize' : 'correct');
       // No confetti for a corrected answer — that celebration belongs to
       // getting it right first time.
       if (result.isFirstAttempt) this.confettiTrigger.update((n) => n + 1);
-    } else {
-      this.animation.set('wrong');
-      this.audio.play('wrong');
+      this.timer = setTimeout(() => this.next(), REVEAL_MS.correct);
+      return;
     }
 
-    this.timer = setTimeout(
-      () => this.next(),
-      result.wasCorrect ? REVEAL_MS.correct : REVEAL_MS.wrong,
-    );
+    this.animation.set('wrong');
+    this.audio.play('wrong');
+
+    if (session.snapshot().phase === 'revealing') {
+      // Helper mode: hold the teaching reveal before putting the question back.
+      this.timer = setTimeout(() => this.next(), REVEAL_MS.wrong);
+    } else {
+      // Find-it mode: stay on the question so she can tap another choice right
+      // away, and relax the character back to idle after a short beat.
+      this.missedPulse.update((n) => n + 1);
+      this.timer = setTimeout(() => {
+        this.timer = null;
+        if (this.animation() === 'wrong') this.animation.set('idle');
+      }, WRONG_ANIM_MS);
+    }
+  }
+
+  /**
+   * Opens the teaching reveal when she asks for help ("Show me 💡") after a
+   * mistake in find-it mode.
+   */
+  showHint(): void {
+    const session = this.session();
+    if (!session || !session.revealHint()) return;
+    this.clearTimer();
+    this.revision.update((n) => n + 1);
+    this.lastWasCorrect.set(false);
+    this.audio.play('tap');
+    this.timer = setTimeout(() => this.next(), REVEAL_MS.wrong);
   }
 
   /**
@@ -452,5 +575,13 @@ export class PlayPage {
       clearTimeout(this.timer);
       this.timer = null;
     }
+  }
+
+  private stopSpeech(): void {
+    if (this.speechTimer !== null) {
+      clearTimeout(this.speechTimer);
+      this.speechTimer = null;
+    }
+    this.speech.cancel();
   }
 }

@@ -170,11 +170,13 @@ export type StageMood = 'exploring' | 'puzzle' | 'celebrating' | 'frowning';
         <!-- Player character (freely walking left/right and jumping over ledges & creatures!) -->
         <div
           class="hero"
+          [class.hero--tappable]="mood() === 'puzzle'"
           [style.left]="'calc(50% + ' + heroOffset() + 'px)'"
           [style.bottom.px]="30 + stage().playerY"
           [style.transform]="
             'translateX(-50%) scale(' + playerScaleX() + ', ' + stage().squashY + ')'
           "
+          (click)="onHeroClick($event)"
         >
           <app-walk-sprite
             [character]="character()"
@@ -405,6 +407,11 @@ export type StageMood = 'exploring' | 'puzzle' | 'celebrating' | 'frowning';
       pointer-events: none;
     }
 
+    .hero--tappable {
+      pointer-events: auto;
+      cursor: pointer;
+    }
+
     .creature {
       position: absolute;
       bottom: 30px;
@@ -493,6 +500,7 @@ export class TrailStage {
   readonly giftEmoji = input<string | null>(null);
 
   readonly jumpRequested = output<void>();
+  readonly heroTapped = output<void>();
 
   readonly cloudOffset = computed(() => -(((this.stage().cameraX * 0.08) % 360 + 360) % 360));
   readonly farOffset = computed(() => -(((this.stage().cameraX * 0.18) % 360 + 360) % 360));
@@ -557,5 +565,11 @@ export class TrailStage {
     if (!this.zoomed()) {
       this.jumpRequested.emit();
     }
+  }
+
+  onHeroClick(event: Event): void {
+    if (this.mood() !== 'puzzle') return;
+    event.stopPropagation();
+    this.heroTapped.emit();
   }
 }

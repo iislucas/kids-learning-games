@@ -11,13 +11,16 @@ import {
 import { AppPathPatterns, Views } from '../../app.config';
 import { RoutingService } from '../../routing/routing.service';
 import { AudioService } from '../../core/audio.service';
+import { HintModeService } from '../../core/hint-mode.service';
+import { ResolvedHintMode, resolveHintMode } from '../../core/hint-mode';
+import { SpeechService } from '../../core/speech.service';
 import { ProfileService } from '../../core/profile.service';
 import { ProgressService } from '../../core/progress.service';
 import { Prize } from '../../core/prizes';
 import { ThemeService } from '../../core/theme.service';
 import { MediaService } from '../../media/media.service';
-import { isCorrect } from '../../quiz/game-kinds';
-import { Answer } from '../../quiz/question.types';
+import { eliminatesWrong, isCorrect, sameAnswer } from '../../quiz/game-kinds';
+import { Answer, ChoiceAnswer } from '../../quiz/question.types';
 import { AdventureService } from '../../adventure/adventure.service';
 import { CreatureTreasure } from '../../adventure/creatures';
 import { TRAIL_ZONES } from '../../adventure/curriculum';
@@ -38,16 +41,20 @@ import { ClockAnswerInput } from '../../components/clock-answer/clock-answer';
 import { ConfettiBurst } from '../../components/confetti-burst/confetti-burst';
 import { ProfilePill } from '../../components/profile-pill/profile-pill';
 import { QuestionPrompt } from '../../components/question-prompt/question-prompt';
+import { SpellAnswerInput } from '../../components/spell-answer/spell-answer';
 import { StageMood, TrailStage } from '../../components/trail-stage/trail-stage';
+
+const AUTO_SPEAK_DELAY_MS = 240;
 
 /**
  * Mountain Trail Adventure mode — the default home experience.
  *
  * Kids freely walk left and right and jump across multi-height platforms on a
  * tall storybook trail, catching floating sparkles. Walking up to a waiting
- * creature smoothly zooms the camera in on both characters for its riddle.
- * Solved or missed creatures remain right on the trail so kids can walk past
- * or leap right over them on their way to the next friend!
+ * creature smoothly zooms the camera in on both characters for its riddle
+ * (supporting multiple choice, analog clocks, spoken prompts, spell tiles, and
+ * find-it / hints mode). Solved or missed creatures remain right on the trail
+ * so kids can walk past or leap right over them on their way to the next friend!
  */
 @Component({
   selector: 'app-adventure-page',
@@ -59,6 +66,7 @@ import { StageMood, TrailStage } from '../../components/trail-stage/trail-stage'
     QuestionPrompt,
     ChoiceAnswers,
     ClockAnswerInput,
+    SpellAnswerInput,
     ConfettiBurst,
   ],
   host: {
@@ -72,6 +80,8 @@ export class AdventurePage {
   private readonly router: RoutingService<AppPathPatterns> =
     inject(RoutingService<AppPathPatterns>);
   private readonly audio = inject(AudioService);
+  private readonly hintModes = inject(HintModeService);
+  private readonly speech = inject(SpeechService);
   private readonly profileService = inject(ProfileService);
   private readonly progress = inject(ProgressService);
   private readonly media = inject(MediaService);
@@ -92,6 +102,25 @@ export class AdventurePage {
   readonly treasureCount = this.adventure.treasureCount;
   readonly satchel = this.adventure.satchel;
 
+  /** Per-session override from tapping the mode pill or character. */
+  readonly hintModeOverride = signal<ResolvedHintMode | null>(null);
+
+  /**
+   * Automatic mode shows answers on Tier 1 (Sunny Meadow) and switches to
+   * find-it-yourself on Tier 2+ unless overridden in Settings or on the character.
+   */
+  readonly hintMode = computed<ResolvedHintMode>(() =>
+    resolveHintMode({
+      setting: this.hintModes.setting(),
+      override: this.hintModeOverride(),
+      isChallenge: false,
+      hasClearedChallenge: false,
+      level: this.tier(),
+    }),
+  );
+
+  readonly revealOnWrong = computed(() => this.hintMode() === 'show');
+
   readonly mapHref = computed(() => this.router.hrefForView(Views.Map));
   readonly homeHref = computed(() => this.router.hrefForView(Views.Home));
   readonly prizesHref = computed(() => this.router.hrefForView(Views.Prizes));
@@ -100,6 +129,11 @@ export class AdventurePage {
   readonly mood = signal<StageMood>('exploring');
   readonly activeCreature = signal<WorldCreature | null>(null);
   readonly givenAnswer = signal<Answer | null>(null);
+  readonly wrongAnswers = signal<Answer[]>([]);
+  readonly attempts = signal(0);
+  readonly missedPulse = signal(0);
+  readonly foundOnRetry = signal(false);
+  readonly showingRequestedHint = signal(false);
   readonly wonTreasure = signal<CreatureTreasure | null>(null);
   readonly wonPrizes = signal<Prize[]>([]);
   readonly starsJustWon = signal(0);
@@ -107,6 +141,12 @@ export class AdventurePage {
   readonly showSatchel = signal(false);
   readonly tierBanner = signal<string | null>(null);
   readonly holdingDir = signal<-1 | 0 | 1>(0);
+
+  readonly wrongChoiceIndices = computed<number[]>(() =>
+    this.wrongAnswers()
+      .filter((a): a is ChoiceAnswer => a.kind === 'choice')
+      .map((a) => a.index),
+  );
 
   readonly stage = signal<TrailStageState>(createTrailStage(null));
 
@@ -127,10 +167,16 @@ export class AdventurePage {
     return a?.kind === 'clock' ? a : null;
   });
 
+  readonly spellAnswer = computed(() => {
+    const a = this.givenAnswer();
+    return a?.kind === 'spell' ? a : null;
+  });
+
   private streak = 0;
   private rafId: number | null = null;
   private lastFrameAt = 0;
   private bannerTimer: ReturnType<typeof setTimeout> | null = null;
+  private speechTimer: ReturnType<typeof setTimeout> | null = null;
   private touchMoveDir: -1 | 0 | 1 = 0;
   private readonly keysHeld = new Set<string>();
 
@@ -138,11 +184,29 @@ export class AdventurePage {
     inject(DestroyRef).onDestroy(() => {
       this.stopLoop();
       this.clearTimers();
+      this.stopSpeech();
     });
 
     effect(() => {
       this.profileService.activeId();
       untracked(() => this.beginFreshTrail());
+    });
+
+    // Speak spoken prompts aloud when a creature's puzzle opens, and stop
+    // immediately when answering, walking away, or opening the satchel.
+    effect(() => {
+      const mood = this.mood();
+      const enc = this.activeEncounter();
+      const satchelOpen = this.showSatchel();
+      untracked(() => {
+        this.stopSpeech();
+        if (satchelOpen || mood !== 'puzzle' || !enc?.question.speech) return;
+        const spoken = enc.question.speech;
+        this.speechTimer = setTimeout(() => {
+          this.speechTimer = null;
+          this.speech.speak(spoken);
+        }, AUTO_SPEAK_DELAY_MS);
+      });
     });
   }
 
@@ -155,17 +219,16 @@ export class AdventurePage {
 
   private beginFreshTrail(): void {
     this.clearTimers();
+    this.stopSpeech();
     this.keysHeld.clear();
     this.touchMoveDir = 0;
     this.holdingDir.set(0);
     this.streak = 0;
+    this.hintModeOverride.set(null);
     this.tierBanner.set(null);
     this.showSatchel.set(false);
     this.activeCreature.set(null);
-    this.givenAnswer.set(null);
-    this.wonTreasure.set(null);
-    this.wonPrizes.set([]);
-    this.starsJustWon.set(0);
+    this.resetPuzzleTracking();
     this.mood.set('exploring');
 
     const first = this.adventure.nextEncounter();
@@ -173,12 +236,23 @@ export class AdventurePage {
     this.ensureLoop();
   }
 
+  private resetPuzzleTracking(): void {
+    this.givenAnswer.set(null);
+    this.wrongAnswers.set([]);
+    this.attempts.set(0);
+    this.missedPulse.set(0);
+    this.foundOnRetry.set(false);
+    this.showingRequestedHint.set(false);
+    this.wonTreasure.set(null);
+    this.wonPrizes.set([]);
+    this.starsJustWon.set(0);
+  }
+
   /** Press-and-hold directional button handler (works for touch and mouse). */
   startMove(dir: -1 | 1, event?: Event): void {
     event?.preventDefault();
     if (this.zoomed()) return;
     if (this.prefersReducedMotion()) {
-      // Reduced motion: step cleanly in discrete jumps rather than continuous rAF.
       const res = stepTrailStage(this.stage(), {
         moveDir: dir,
         encounterLocked: false,
@@ -210,6 +284,12 @@ export class AdventurePage {
       this.audio.play('tap');
       this.ensureLoop();
     }
+  }
+
+  toggleHintMode(): void {
+    const next: ResolvedHintMode = this.revealOnWrong() ? 'find' : 'show';
+    this.hintModeOverride.set(next);
+    this.audio.play('tap');
   }
 
   onKeyDown(event: KeyboardEvent): void {
@@ -272,6 +352,7 @@ export class AdventurePage {
 
   goEasier(): void {
     if (!this.adventure.goEasier()) return;
+    this.hintModeOverride.set(null);
     this.audio.play('tap');
     this.flashBanner(`⬇️ ${this.zone().emoji} ${this.zone().name}`);
     this.refreshTrailDifficulty();
@@ -279,6 +360,7 @@ export class AdventurePage {
 
   goHarder(): void {
     if (!this.adventure.goHarder()) return;
+    this.hintModeOverride.set(null);
     this.audio.play('tap');
     this.flashBanner(`⬆️ ${this.zone().emoji} ${this.zone().name}`);
     this.refreshTrailDifficulty();
@@ -288,7 +370,6 @@ export class AdventurePage {
     const fresh = this.adventure.nextEncounter();
     if (!fresh) return;
     if (this.mood() === 'puzzle' && this.activeCreature()) {
-      // Swap the active creature's riddle immediately to the newly chosen trail tier.
       const uid = this.activeCreature()!.uid;
       this.stage.update((s) => ({
         ...s,
@@ -299,7 +380,7 @@ export class AdventurePage {
       this.activeCreature.set(
         this.stage().creatures.find((c) => c.uid === uid) ?? null,
       );
-      this.givenAnswer.set(null);
+      this.resetPuzzleTracking();
       return;
     }
     this.stage.update((s) => refreshWaitingCreature(s, fresh));
@@ -310,10 +391,7 @@ export class AdventurePage {
     this.keysHeld.clear();
     this.holdingDir.set(0);
     this.activeCreature.set(creature);
-    this.givenAnswer.set(null);
-    this.wonTreasure.set(null);
-    this.wonPrizes.set([]);
-    this.starsJustWon.set(0);
+    this.resetPuzzleTracking();
     this.mood.set('puzzle');
     this.audio.play('tap');
     this.ensureLoop();
@@ -325,35 +403,80 @@ export class AdventurePage {
     if (!creature) return;
 
     const enc = creature.encounter;
-    this.givenAnswer.set(reply);
+    if (
+      !this.revealOnWrong() &&
+      eliminatesWrong(enc.question) &&
+      this.wrongAnswers().some((prev) => sameAnswer(enc.question, prev, reply))
+    ) {
+      return;
+    }
+
+    this.stopSpeech();
+    const isFirstAttempt = this.attempts() === 0;
+    this.attempts.update((n) => n + 1);
     const right = isCorrect(enc.question, reply);
-    this.streak = right ? this.streak + 1 : 0;
+    let progressOutcome = null;
+    let treasure: CreatureTreasure | null = null;
 
-    const progressOutcome = this.progress.recordAnswer({
-      packId: enc.pack.id,
-      wasCorrect: right,
-      streak: this.streak,
-      level: enc.level,
-      place: `pack:${enc.pack.id}`,
-    });
-
-    const treasure = this.adventure.recordOutcome(enc.creature, right);
-    this.adventure.addSteps(10);
+    if (isFirstAttempt) {
+      this.streak = right ? this.streak + 1 : 0;
+      progressOutcome = this.progress.recordAnswer({
+        packId: enc.pack.id,
+        wasCorrect: right,
+        streak: this.streak,
+        level: enc.level,
+        place: `pack:${enc.pack.id}`,
+      });
+      treasure = this.adventure.recordOutcome(enc.creature, right);
+      this.adventure.addSteps(10);
+    }
 
     if (right) {
+      this.givenAnswer.set(reply);
+      this.foundOnRetry.set(!isFirstAttempt);
       this.wonTreasure.set(treasure);
-      this.wonPrizes.set(progressOutcome.newPrizes);
-      this.starsJustWon.set(progressOutcome.starsAwarded);
+      this.wonPrizes.set(progressOutcome?.newPrizes ?? []);
+      this.starsJustWon.set(progressOutcome?.starsAwarded ?? 0);
       this.mood.set('celebrating');
-      this.confettiTrigger.update((n) => n + 1);
+      if (isFirstAttempt) {
+        this.confettiTrigger.update((n) => n + 1);
+      }
       if (!this.prefersReducedMotion()) {
         this.stage.update((s) => triggerJump(s));
       }
-      this.audio.play(progressOutcome.newPrizes.length > 0 ? 'prize' : 'correct');
-    } else {
-      this.mood.set('frowning');
-      this.audio.play('wrong');
+      this.audio.play(
+        (progressOutcome?.newPrizes.length ?? 0) > 0 ? 'prize' : 'correct',
+      );
+      this.ensureLoop();
+      return;
     }
+
+    this.audio.play('wrong');
+
+    if (this.revealOnWrong()) {
+      this.givenAnswer.set(reply);
+      this.showingRequestedHint.set(false);
+      this.mood.set('frowning');
+      this.ensureLoop();
+    } else {
+      // Find-it mode: dim the wrong choice and keep the puzzle open so she can
+      // keep looking right away, with "Show me 💡" available if stuck.
+      if (!this.wrongAnswers().some((prev) => sameAnswer(enc.question, prev, reply))) {
+        this.wrongAnswers.update((list) => [...list, reply]);
+      }
+      this.givenAnswer.set(null);
+      this.missedPulse.update((n) => n + 1);
+    }
+  }
+
+  showHint(): void {
+    if (this.mood() !== 'puzzle' || this.attempts() === 0) return;
+    this.stopSpeech();
+    const wrongs = this.wrongAnswers();
+    this.givenAnswer.set(wrongs[wrongs.length - 1] ?? null);
+    this.showingRequestedHint.set(true);
+    this.mood.set('frowning');
+    this.audio.play('tap');
     this.ensureLoop();
   }
 
@@ -363,6 +486,7 @@ export class AdventurePage {
    * over it toward the next creature ahead!
    */
   resumeExploring(): void {
+    this.stopSpeech();
     const creature = this.activeCreature();
     const wasWin = this.mood() === 'celebrating';
     const gift = this.wonTreasure()?.emoji;
@@ -380,10 +504,7 @@ export class AdventurePage {
     }
 
     this.activeCreature.set(null);
-    this.givenAnswer.set(null);
-    this.wonTreasure.set(null);
-    this.wonPrizes.set([]);
-    this.starsJustWon.set(0);
+    this.resetPuzzleTracking();
     this.mood.set('exploring');
     this.audio.play('tap');
     this.ensureLoop();
@@ -475,5 +596,11 @@ export class AdventurePage {
   private clearTimers(): void {
     if (this.bannerTimer !== null) clearTimeout(this.bannerTimer);
     this.bannerTimer = null;
+  }
+
+  private stopSpeech(): void {
+    if (this.speechTimer !== null) clearTimeout(this.speechTimer);
+    this.speechTimer = null;
+    this.speech.cancel();
   }
 }

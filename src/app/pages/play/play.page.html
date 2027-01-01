@@ -166,14 +166,37 @@
         </div>
 
         <section class="stage">
-          <div class="stage__who" data-prize-avoid>
+          <button
+            type="button"
+            class="stage__who"
+            data-prize-avoid
+            (click)="toggleHintMode()"
+            [attr.aria-pressed]="!revealOnWrong()"
+            [attr.aria-label]="
+              revealOnWrong()
+                ? characterName() +
+                  ': showing answers on mistakes (easier). Tap to switch to find it yourself.'
+                : characterName() +
+                  ': find it yourself mode (harder). Tap to show answers on mistakes.'
+            "
+          >
             <app-sprite-character
               [character]="character()"
               [animation]="animation()"
               [size]="150"
             />
             <span class="stage__name">{{ characterName() }}</span>
-          </div>
+            <span
+              class="stage__mode"
+              [class.stage__mode--find]="!revealOnWrong()"
+            >
+              @if (revealOnWrong()) {
+                <span aria-hidden="true">💡</span> Hints
+              } @else {
+                <span aria-hidden="true">🔍</span> Find it
+              }
+            </span>
+          </button>
 
           <!--
             All three things the bubble can say are always laid out, stacked in
@@ -183,11 +206,14 @@
           -->
           <div class="bubble" data-prize-avoid aria-live="polite">
             <div class="bubble__say" [class.bubble__say--hidden]="bubbleSays() !== 'question'">
-              @if (snap.attempts > 0) {
-                <p class="bubble__instruction bubble__instruction--retry">
-                  Have another go!
-                </p>
-              } @else if (snap.question.instruction) {
+              @if (snap.retryState === 'missed') {
+                <p class="bubble__nudge bubble__nudge--missed">Ooh, not quite!</p>
+              } @else if (snap.retryState === 'hinted') {
+                <p class="bubble__nudge bubble__nudge--retry">Have another go!</p>
+              } @else {
+                <p class="bubble__nudge bubble__nudge--empty" aria-hidden="true">&nbsp;</p>
+              }
+              @if (snap.question.instruction) {
                 <p class="bubble__instruction">{{ snap.question.instruction }}</p>
               }
               <app-question-prompt [question]="snap.question" />
@@ -195,8 +221,13 @@
 
             <div class="bubble__say" [class.bubble__say--hidden]="bubbleSays() !== 'right'">
               @if (wasRetry()) {
-                <p class="bubble__prompt bubble__prompt--good">That's it! 🌟</p>
-                <p class="bubble__instruction">Now you know it.</p>
+                @if (!snap.hintUsed) {
+                  <p class="bubble__prompt bubble__prompt--good">You found it! 🌟</p>
+                  <p class="bubble__instruction">Great sticking with it.</p>
+                } @else {
+                  <p class="bubble__prompt bubble__prompt--good">That's it! 🌟</p>
+                  <p class="bubble__instruction">Now you know it.</p>
+                }
               } @else {
                 <p class="bubble__prompt bubble__prompt--good">Yes! 🎉</p>
                 @if (starsJustWon() > 1) {
@@ -208,7 +239,11 @@
             </div>
 
             <div class="bubble__say" [class.bubble__say--hidden]="bubbleSays() !== 'wrong'">
-              <p class="bubble__prompt bubble__prompt--bad">Not quite!</p>
+              @if (snap.showingRequestedHint) {
+                <p class="bubble__prompt bubble__prompt--hint">Here it is! 💡</p>
+              } @else {
+                <p class="bubble__prompt bubble__prompt--bad">Not quite!</p>
+              }
               <!-- Counting is taught by counting them, so number each one. -->
               <app-question-prompt [question]="snap.question" [numbered]="true" />
               @if (snap.question.explanation) {
@@ -240,6 +275,7 @@
               [question]="snap.question"
               [answer]="snap.answer?.kind === 'choice' ? snap.answer : null"
               [revealed]="snap.phase !== 'asking'"
+              [wrongIndices]="wrongChoiceIndices()"
               (answered)="answer($event)"
             />
           }
@@ -248,24 +284,45 @@
               [question]="snap.question"
               [answer]="snap.answer?.kind === 'clock' ? snap.answer : null"
               [revealed]="snap.phase !== 'asking'"
+              [missedPulse]="missedPulse()"
+              (answered)="answer($event)"
+            />
+          }
+          @case ('spell') {
+            <app-spell-answer
+              [question]="snap.question"
+              [answer]="snap.answer?.kind === 'spell' ? snap.answer : null"
+              [revealed]="snap.phase !== 'asking'"
+              [missedPulse]="missedPulse()"
               (answered)="answer($event)"
             />
           }
         }
 
-        <!-- Always takes its space, and is only shown once there is an answer,
-             so its arriving does not push everything up. -->
-        <button
-          class="btn btn--ghost next"
-          [class.next--waiting]="snap.phase !== 'revealing'"
-          [disabled]="snap.phase !== 'revealing'"
-          [attr.aria-hidden]="snap.phase !== 'revealing'"
-          data-prize-avoid
-          type="button"
-          (click)="next()"
-        >
-          {{ snap.awaitingRetry ? 'Try again ↺' : 'Next →' }}
-        </button>
+        <!-- Always takes its space, and is only shown once there is an answer
+             or a hint can be requested, so its arriving does not push everything up. -->
+        @if (canShowHint()) {
+          <button
+            class="btn btn--ghost next next--hint"
+            data-prize-avoid
+            type="button"
+            (click)="showHint()"
+          >
+            Show me 💡
+          </button>
+        } @else {
+          <button
+            class="btn btn--ghost next"
+            [class.next--waiting]="snap.phase !== 'revealing'"
+            [disabled]="snap.phase !== 'revealing'"
+            [attr.aria-hidden]="snap.phase !== 'revealing'"
+            data-prize-avoid
+            type="button"
+            (click)="next()"
+          >
+            {{ snap.awaitingRetry ? 'Try again ↺' : 'Next →' }}
+          </button>
+        }
       }
     }
   </div>

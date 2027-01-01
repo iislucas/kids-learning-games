@@ -7,7 +7,7 @@ import {
 } from '@angular/core';
 import { ChoiceAnswer, ChoiceQuestion } from '../../quiz/question.types';
 
-type ChoiceState = 'idle' | 'right' | 'wrong' | 'dimmed';
+type ChoiceState = 'idle' | 'right' | 'wrong' | 'tried' | 'dimmed';
 
 /**
  * The answer buttons for a `choice` question: a two-by-two grid at the bottom
@@ -15,7 +15,8 @@ type ChoiceState = 'idle' | 'right' | 'wrong' | 'dimmed';
  *
  * Each kind of question has a component like this that takes its answer. It
  * knows nothing about rounds or stars — it shows the question's options, says
- * which one was picked, and colours them in once the answer is revealed.
+ * which one was picked, dims already-tried wrong choices in find-it mode, and
+ * colours them in once the answer is revealed.
  */
 @Component({
   selector: 'app-choice-answers',
@@ -30,8 +31,9 @@ type ChoiceState = 'idle' | 'right' | 'wrong' | 'dimmed';
             class="choice"
             [class.choice--right]="states()[$index] === 'right'"
             [class.choice--wrong]="states()[$index] === 'wrong'"
+            [class.choice--tried]="states()[$index] === 'tried'"
             [class.choice--dimmed]="states()[$index] === 'dimmed'"
-            [disabled]="revealed()"
+            [disabled]="revealed() || states()[$index] === 'tried'"
             (click)="answered.emit({ kind: 'choice', index: $index })"
           >
             {{ choice }}
@@ -96,7 +98,16 @@ type ChoiceState = 'idle' | 'right' | 'wrong' | 'dimmed';
       animation: shake 0.4s ease both;
     }
 
-    .choice--dimmed {
+    .choice.choice--tried {
+      background: var(--bad);
+      color: #fff;
+      box-shadow: 0 2px 0 var(--bad-dark);
+      opacity: 0.45;
+      transform: translateY(3px);
+      animation: shake 0.4s ease both;
+    }
+
+    .choice.choice--dimmed {
       opacity: 0.4;
     }
 
@@ -136,17 +147,27 @@ export class ChoiceAnswers {
   /** The answer being revealed, or null while she is still choosing. */
   readonly answer = input<ChoiceAnswer | null>(null);
   readonly revealed = input(false);
+  /** Choice indices already tried and wrong on this question (in find-it mode). */
+  readonly wrongIndices = input<readonly number[]>([]);
 
   readonly answered = output<ChoiceAnswer>();
 
-  /** Once revealed: the right one green, her pick red if it was wrong, the rest faded. */
+  /**
+   * While asking in find-it mode: already-tried wrong choices stay dimmed red,
+   * others stay active. Once revealed: right is green, picked wrong is red,
+   * previously tried wrongs stay dimmed red, the rest faded.
+   */
   readonly states = computed<ChoiceState[]>(() => {
     const question = this.question();
     const picked = this.answer()?.index ?? null;
+    const tried = new Set(this.wrongIndices());
     return question.choices.map((_, index) => {
-      if (!this.revealed()) return 'idle';
+      if (!this.revealed()) {
+        return tried.has(index) ? 'tried' : 'idle';
+      }
       if (index === question.correctIndex) return 'right';
       if (index === picked) return 'wrong';
+      if (tried.has(index)) return 'tried';
       return 'dimmed';
     });
   });

@@ -1,9 +1,11 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   computed,
   effect,
+  inject,
   input,
   output,
   signal,
@@ -137,7 +139,8 @@ function pickHandForPoint(nx: number, ny: number, time: ClockTime): ClockHand {
         type="button"
         class="btn btn--block checkbtn"
         [class.checkbtn--right]="faceState() === 'right'"
-        [class.checkbtn--wrong]="faceState() === 'wrong'"
+        [class.checkbtn--wrong]="faceState() === 'wrong' || justMissed()"
+        [class.checkbtn--shake]="justMissed()"
         [disabled]="revealed()"
         (click)="submit()"
       >
@@ -145,6 +148,8 @@ function pickHandForPoint(nx: number, ny: number, time: ClockTime): ClockHand {
           Spot on! ✓
         } @else if (faceState() === 'wrong') {
           Not quite
+        } @else if (justMissed()) {
+          Ooh, not quite!
         } @else {
           Check! ✓
         }
@@ -264,6 +269,29 @@ function pickHandForPoint(nx: number, ny: number, time: ClockTime): ClockHand {
       background: var(--bad);
       box-shadow: 0 5px 0 var(--bad-dark);
     }
+
+    .checkbtn--shake {
+      animation: clock-shake 0.4s ease both;
+    }
+
+    @keyframes clock-shake {
+      0%,
+      100% {
+        transform: translateX(0);
+      }
+      20% {
+        transform: translateX(-7px);
+      }
+      40% {
+        transform: translateX(7px);
+      }
+      60% {
+        transform: translateX(-4px);
+      }
+      80% {
+        transform: translateX(4px);
+      }
+    }
   `,
 })
 export class ClockAnswerInput {
@@ -271,6 +299,8 @@ export class ClockAnswerInput {
   /** The answer being revealed, or null while she is still setting the hands. */
   readonly answer = input<ClockAnswer | null>(null);
   readonly revealed = input(false);
+  /** Incremented on each wrong check in find-it mode to give brief shake feedback. */
+  readonly missedPulse = input(0);
 
   readonly answered = output<ClockAnswer>();
 
@@ -279,10 +309,15 @@ export class ClockAnswerInput {
   /** Current interactive hand positions; reset whenever a new question arrives. */
   readonly dialTime = signal<ClockTime>({ hours: 12, minutes: 0 });
   readonly dragging = signal<ClockHand | null>(null);
+  /** Transient coral shake on the Check button after a miss in find-it mode. */
+  readonly justMissed = signal(false);
 
   private activePointerId: number | null = null;
+  private missedTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => this.clearMissed());
+
     // Reset to the question's starting hands when a *new* question arrives,
     // leaving her hands where she put them when retrying the same question.
     effect(() => {
@@ -291,6 +326,24 @@ export class ClockAnswerInput {
         this.dialTime.set({ hours: start.hours, minutes: start.minutes });
         this.dragging.set(null);
         this.activePointerId = null;
+        this.clearMissed();
+      });
+    });
+
+    effect(() => {
+      const pulse = this.missedPulse();
+      const revealed = this.revealed();
+      untracked(() => {
+        if (revealed || pulse === 0) {
+          this.clearMissed();
+          return;
+        }
+        this.clearMissed();
+        this.justMissed.set(true);
+        this.missedTimer = setTimeout(() => {
+          this.missedTimer = null;
+          this.justMissed.set(false);
+        }, 900);
       });
     });
   }
@@ -318,11 +371,13 @@ export class ClockAnswerInput {
 
   nudgeHour(delta: number): void {
     if (this.revealed()) return;
+    this.clearMissed();
     this.dialTime.update((t) => stepHours(t, delta));
   }
 
   nudgeMinute(direction: 1 | -1): void {
     if (this.revealed()) return;
+    this.clearMissed();
     const step = this.question().minuteStep;
     this.dialTime.update((t) => stepMinutes(t, direction * step));
   }
@@ -335,11 +390,20 @@ export class ClockAnswerInput {
     const pt = this.normalisedPoint(box, event);
     if (!pt) return;
 
+    this.clearMissed();
     const hand = pickHandForPoint(pt.nx, pt.ny, this.dialTime());
     this.dragging.set(hand);
     this.activePointerId = event.pointerId;
     box.setPointerCapture?.(event.pointerId);
     this.applyDragAngle(hand, angleFromPoint(pt.nx, pt.ny));
+  }
+
+  private clearMissed(): void {
+    if (this.missedTimer !== null) {
+      clearTimeout(this.missedTimer);
+      this.missedTimer = null;
+    }
+    this.justMissed.set(false);
   }
 
   onPointerMove(event: PointerEvent): void {

@@ -2,6 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { AppPathPatterns, Views } from '../../app.config';
 import { RoutingService } from '../../routing/routing.service';
 import { AudioService } from '../../core/audio.service';
+import { HintModeSetting } from '../../core/hint-mode';
+import { HintModeService } from '../../core/hint-mode.service';
 import { KidProfile } from '../../core/profiles';
 import { ProfileService } from '../../core/profile.service';
 import { ProgressService } from '../../core/progress.service';
@@ -22,6 +24,7 @@ export class SettingsPage {
   private readonly router: RoutingService<AppPathPatterns> =
     inject(RoutingService<AppPathPatterns>);
   private readonly audio = inject(AudioService);
+  private readonly hintModes = inject(HintModeService);
   private readonly profileService = inject(ProfileService);
   private readonly progress = inject(ProgressService);
   private readonly media = inject(MediaService);
@@ -47,6 +50,9 @@ export class SettingsPage {
   readonly answered = this.progress.answered;
 
   readonly confirmingReset = signal(false);
+
+  readonly hintModeOptions = this.hintModes.options;
+  readonly activeHintMode = this.hintModes.setting;
 
   readonly themes = this.themeService.themes;
   readonly activeThemeId = this.themeService.themeId;
@@ -120,6 +126,15 @@ export class SettingsPage {
     this.confirmingDeleteId.set(null);
     this.editingProfileId.set(null);
     this.audio.play('tap');
+  }
+
+  chooseHintMode(setting: HintModeSetting): void {
+    this.hintModes.choose(setting);
+    this.audio.play('tap');
+  }
+
+  isHintModeChosen(setting: HintModeSetting): boolean {
+    return this.activeHintMode() === setting;
   }
 
   chooseTheme(id: ThemeId): void {
