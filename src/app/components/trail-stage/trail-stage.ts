@@ -137,13 +137,13 @@ export type StageMood = 'exploring' | 'puzzle' | 'celebrating' | 'frowning';
           >
         }
 
-        <!-- Multi-tier stepping-stone ledges -->
+        <!-- Multi-tier stepping-stone ledges (top floor sits flush under hero's feet at 30 + elevation) -->
         @for (plat of visiblePlatforms(); track plat.id) {
           <div
             class="ledge"
             aria-hidden="true"
             [style.left]="'calc(50% + ' + plat.screenPx + 'px)'"
-            [style.bottom.px]="38 + plat.elevation"
+            [style.bottom.px]="17 + plat.elevation"
             [style.width.px]="plat.width"
           ></div>
         }
@@ -219,11 +219,12 @@ export type StageMood = 'exploring' | 'puzzle' | 'celebrating' | 'frowning';
           ></div>
         </div>
 
-        <!-- Soft ground shadow beneath hero (avoids WebKit filter+transform blanking) -->
+        <!-- Soft shadow resting on the ground or platform directly beneath hero -->
         <div
           class="hero-shadow"
           aria-hidden="true"
           [style.left]="'calc(50% + ' + heroOffset() + 'px)'"
+          [style.bottom.px]="heroShadowBottom()"
           [style.transform]="'translateX(-50%) scale(' + heroShadowScale() + ')'"
         ></div>
 
@@ -664,9 +665,29 @@ export class TrailStage {
     return Math.round(sy * 100) / 100;
   });
 
+  private readonly shadowFloor = computed(() => {
+    const s = this.stage();
+    let floor = 0;
+    for (const p of s.platforms) {
+      if (
+        s.playerX >= p.x - 14 &&
+        s.playerX <= p.x + p.width + 14 &&
+        p.elevation <= s.playerY + 2 &&
+        p.elevation > floor
+      ) {
+        floor = p.elevation;
+      }
+    }
+    return floor;
+  });
+
+  readonly heroShadowBottom = computed(() =>
+    Math.round(27 + this.shadowFloor()),
+  );
+
   readonly heroShadowScale = computed(() => {
-    const y = Math.max(0, this.stage().playerY);
-    return Math.round(Math.max(0.42, 1 - y / 260) * 100) / 100;
+    const y = Math.max(0, this.stage().playerY - this.shadowFloor());
+    return Math.round(Math.max(0.42, 1 - y / 220) * 100) / 100;
   });
 
   readonly trailheadOffset = computed(() => Math.round(-62 - this.stage().cameraX));
