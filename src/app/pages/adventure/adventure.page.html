@@ -265,15 +265,29 @@
             }
           }
 
-          @if (attempts() > 0) {
+          <div class="puzzle-actions">
+            @if (attempts() > 0) {
+              <button
+                class="btn btn--ghost puzzle-actions__btn"
+                type="button"
+                (click)="showHint()"
+              >
+                {{ isFrench() ? 'Montre-moi 💡' : 'Show me 💡' }}
+              </button>
+            }
             <button
-              class="btn btn--ghost btn--block hint-btn"
+              class="btn btn--ghost puzzle-actions__btn puzzle-actions__skip"
               type="button"
-              (click)="showHint()"
+              (click)="skipEncounter()"
+              [attr.aria-label]="
+                isFrench()
+                  ? 'Passer cette question et continuer'
+                  : 'Skip this question and keep exploring'
+              "
             >
-              {{ isFrench() ? 'Montre-moi 💡' : 'Show me 💡' }}
+              {{ isFrench() ? 'Passer →' : 'Skip →' }}
             </button>
-          }
+          </div>
         } @else if (mood() === 'celebrating') {
           <div class="outcome" role="status">
             @if (foundOnRetry()) {

@@ -20,14 +20,19 @@ import {
 } from './curriculum';
 import {
   CHUNK_WIDTH,
+  ENCOUNTER_MIN_GAP,
+  MAX_CAMERA_LAG,
+  MAX_PLAYER_Y,
   TRAIL_BIOMES,
   biomeForChunk,
   createTrailStage,
   ensureWorldChunks,
   markCreatureMissed,
+  markCreatureSkipped,
   markCreatureSolved,
   spawnNextCreatureAhead,
   stepTrailStage,
+  triggerCelebrateHop,
   triggerJump,
 } from './trail-physics';
 
@@ -287,5 +292,67 @@ describe('adventure auto-generating living platform world', () => {
     const missed = stage.creatures.find((c) => c.uid === secondUid)!;
     expect(missed.status).toBe('missed');
     expect(missed.x).toBeGreaterThan(secondStartX + 40);
+  });
+
+  it('keeps the hero always inside visible stage bounds during high double-jumps, camera turns, and celebration hops', () => {
+    const supply = makeSupplier(51);
+    let stage = createTrailStage(supply, () => 0.4);
+    // Place the hero high up on a tall ledge and fire both jump + double jump.
+    stage = { ...stage, playerY: 128, jumpsRemaining: 2 };
+    stage = triggerJump(stage);
+    for (let i = 0; i < 6; i++) {
+      stage = stepTrailStage(stage, { moveDir: 1, encounterLocked: false, dt: 0.03 }).state;
+      expect(stage.playerY).toBeLessThanOrEqual(MAX_PLAYER_Y);
+      expect(Math.abs(stage.playerX - stage.cameraX)).toBeLessThanOrEqual(MAX_CAMERA_LAG);
+    }
+    stage = triggerJump(stage);
+    for (let i = 0; i < 25; i++) {
+      stage = stepTrailStage(stage, { moveDir: -1, encounterLocked: false, dt: 0.03 }).state;
+      expect(stage.playerY).toBeLessThanOrEqual(MAX_PLAYER_Y);
+      expect(Math.abs(stage.playerX - stage.cameraX)).toBeLessThanOrEqual(MAX_CAMERA_LAG);
+    }
+
+    // Celebration hop stays compact so it never clips out of the zoomed encounter frame.
+    let hopStage = triggerCelebrateHop({ ...stage, playerY: 0, playerVy: 0 });
+    let hopPeak = 0;
+    for (let i = 0; i < 30; i++) {
+      hopStage = stepTrailStage(hopStage, { moveDir: 0, encounterLocked: true, dt: 0.025 }).state;
+      if (hopStage.playerY > hopPeak) hopPeak = hopStage.playerY;
+    }
+    expect(hopPeak).toBeGreaterThan(10);
+    expect(hopPeak).toBeLessThan(35);
+    expect(hopStage.playerY).toBe(0);
+  });
+
+  it('allows skipping a creature encounter cleanly without re-triggering and settles hero face-to-face', () => {
+    const supply = makeSupplier(88);
+    let stage = createTrailStage(supply, () => 0.4);
+
+    // Walk right into the first waiting creature.
+    let hit = null;
+    for (let i = 0; i < 60 && !hit; i++) {
+      const res = stepTrailStage(stage, { moveDir: 1, encounterLocked: false, dt: 0.05 });
+      stage = ensureWorldChunks(res.state, supply, () => 0.4);
+      hit = res.triggeredCreature;
+    }
+    expect(hit).not.toBeNull();
+    // Hero is grounded and spaced cleanly face-to-face with the creature.
+    expect(stage.playerY).toBe(0);
+    expect(Math.abs(hit!.x - stage.playerX)).toBeGreaterThanOrEqual(ENCOUNTER_MIN_GAP);
+
+    // Skip the encounter -> creature waves ('skipped') and never re-triggers as we walk past it!
+    stage = markCreatureSkipped(stage, hit!.uid);
+    const skipped = stage.creatures.find((c) => c.uid === hit!.uid)!;
+    expect(skipped.status).toBe('skipped');
+
+    for (let i = 0; i < 20; i++) {
+      const res = stepTrailStage(stage, { moveDir: 1, encounterLocked: false, dt: 0.05 });
+      stage = ensureWorldChunks(res.state, supply, () => 0.4);
+      if (res.triggeredCreature) {
+        expect(res.triggeredCreature.uid).not.toBe(hit!.uid);
+        break;
+      }
+    }
+    expect(stage.playerX).toBeGreaterThan(skipped.x);
   });
 });

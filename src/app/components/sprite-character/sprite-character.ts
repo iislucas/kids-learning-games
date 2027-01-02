@@ -47,7 +47,6 @@ import { AnimationName, CharacterDef } from '../../media/media.types';
         /* Sprite art should stay crisp rather than being smoothed when scaled
            up on a big screen. */
         image-rendering: -webkit-optimize-contrast;
-        will-change: background-position;
       }
     `,
   ],

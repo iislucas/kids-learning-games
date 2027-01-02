@@ -194,6 +194,8 @@ export type StageMood = 'exploring' | 'puzzle' | 'celebrating' | 'frowning';
               <span class="creature__badge creature__badge--solved" aria-hidden="true">
                 {{ c.giftEmoji ?? '✨' }}
               </span>
+            } @else if (c.status === 'skipped') {
+              <span class="creature__badge" aria-hidden="true">👋</span>
             }
 
             <span
@@ -217,14 +219,22 @@ export type StageMood = 'exploring' | 'puzzle' | 'celebrating' | 'frowning';
           ></div>
         </div>
 
+        <!-- Soft ground shadow beneath hero (avoids WebKit filter+transform blanking) -->
+        <div
+          class="hero-shadow"
+          aria-hidden="true"
+          [style.left]="'calc(50% + ' + heroOffset() + 'px)'"
+          [style.transform]="'translateX(-50%) scale(' + heroShadowScale() + ')'"
+        ></div>
+
         <!-- Player character (freely walking left/right and jumping over ledges & creatures!) -->
         <div
           class="hero"
           [class.hero--tappable]="mood() === 'puzzle'"
           [style.left]="'calc(50% + ' + heroOffset() + 'px)'"
-          [style.bottom.px]="30 + stage().playerY"
+          [style.bottom.px]="heroBottom()"
           [style.transform]="
-            'translateX(-50%) scale(' + playerScaleX() + ', ' + stage().squashY + ')'
+            'translateX(-50%) scale(' + playerScaleX() + ', ' + heroScaleY() + ')'
           "
           (click)="onHeroClick($event)"
         >
@@ -496,11 +506,21 @@ export type StageMood = 'exploring' | 'puzzle' | 'celebrating' | 'frowning';
       }
     }
 
+    .hero-shadow {
+      position: absolute;
+      bottom: 27px;
+      width: 52px;
+      height: 11px;
+      border-radius: 50%;
+      background: rgba(44, 36, 64, 0.22);
+      z-index: 4;
+      pointer-events: none;
+    }
+
     .hero {
       position: absolute;
       z-index: 6;
       transform-origin: 50% 100%;
-      filter: drop-shadow(0 4px 3px rgba(44, 36, 64, 0.25));
       pointer-events: none;
     }
 
@@ -635,13 +655,27 @@ export class TrailStage {
     () => Math.round((this.stage().playerX - this.stage().cameraX) * 10) / 10,
   );
 
+  readonly heroBottom = computed(() =>
+    Math.round(30 + Math.max(0, this.stage().playerY)),
+  );
+
+  readonly heroScaleY = computed(() => {
+    const sy = Math.max(0.7, Math.min(1.3, this.stage().squashY));
+    return Math.round(sy * 100) / 100;
+  });
+
+  readonly heroShadowScale = computed(() => {
+    const y = Math.max(0, this.stage().playerY);
+    return Math.round(Math.max(0.42, 1 - y / 260) * 100) / 100;
+  });
+
   readonly trailheadOffset = computed(() => Math.round(-62 - this.stage().cameraX));
   readonly trailheadVisible = computed(
     () => Math.abs(this.trailheadOffset()) < 360,
   );
 
   readonly playerScaleX = computed(() => {
-    const sy = this.stage().squashY;
+    const sy = this.heroScaleY();
     return Math.round((2 - sy) * 100) / 100;
   });
 

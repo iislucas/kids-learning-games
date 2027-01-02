@@ -22,7 +22,13 @@ import { PlannedEncounter } from './curriculum';
 export const TRAIL_MOVE_SPEED = 245;
 export const JUMP_VELOCITY = 500;
 export const DOUBLE_JUMP_VELOCITY = 435;
+/** Gentle celebration hop inside the shorter zoomed encounter frame. */
+export const CELEBRATE_HOP_VELOCITY = 230;
 export const TRAIL_GRAVITY = 1360;
+/** Soft sky ceiling so double-jumping off high ledges never leaves the stage. */
+export const MAX_PLAYER_Y = 168;
+/** Maximum horizontal distance cameraX may lag behind playerX so hero never leaves a 375px screen. */
+export const MAX_CAMERA_LAG = 105;
 
 /** Width of each procedurally generated world chunk (px). */
 export const CHUNK_WIDTH = 440;
@@ -30,6 +36,10 @@ export const CHUNK_WIDTH = 440;
 export const CREATURE_SPACING = CHUNK_WIDTH;
 /** Distance at which approaching a waiting creature triggers its encounter. */
 export const ENCOUNTER_TRIGGER_DIST = 66;
+/** Maximum hero height above ground that triggers an encounter (standing on a ledge skips cleanly). */
+export const ENCOUNTER_TRIGGER_MAX_Y = 36;
+/** Minimum face-to-face spacing between hero and creature when zoomed in. */
+export const ENCOUNTER_MIN_GAP = 54;
 /** How many chunks ahead of the player stay populated at all times. */
 export const GENERATE_AHEAD_CHUNKS = 3;
 /** How many chunks behind the player stay populated (including negative X). */
@@ -204,7 +214,12 @@ export interface TrailCritter {
   facing: 'left' | 'right';
 }
 
-export type WorldCreatureStatus = 'waiting' | 'active' | 'solved' | 'missed';
+export type WorldCreatureStatus =
+  | 'waiting'
+  | 'active'
+  | 'solved'
+  | 'missed'
+  | 'skipped';
 
 export interface WorldCreature {
   uid: number;
@@ -649,6 +664,18 @@ export function triggerJump(state: TrailStageState): TrailStageState {
   return state;
 }
 
+/** Gentle celebration hop on a right answer so the hero stays framed while zoomed in. */
+export function triggerCelebrateHop(state: TrailStageState): TrailStageState {
+  return {
+    ...state,
+    playerY: 0,
+    playerVy: CELEBRATE_HOP_VELOCITY,
+    jumpsRemaining: 1,
+    coyoteTimer: 0,
+    squashY: 1.1,
+  };
+}
+
 /** Marks a creature as solved (proudly keeps strolling with its treasure badge). */
 export function markCreatureSolved(
   state: TrailStageState,
@@ -666,6 +693,30 @@ export function markCreatureSolved(
             facing: c.x >= state.playerX ? 'left' : 'right',
             walkDir: 0,
             pauseTimer: 1.1,
+          }
+        : c,
+    ),
+  };
+}
+
+/**
+ * Marks a creature as gently skipped so the player can walk right past it
+ * without re-triggering the riddle or causing any frown/penalty.
+ */
+export function markCreatureSkipped(
+  state: TrailStageState,
+  uid: number,
+): TrailStageState {
+  return {
+    ...state,
+    creatures: state.creatures.map((c) =>
+      c.uid === uid
+        ? {
+            ...c,
+            status: 'skipped',
+            facing: c.x >= state.playerX ? 'left' : 'right',
+            walkDir: 0,
+            pauseTimer: 1.2,
           }
         : c,
     ),
@@ -814,6 +865,9 @@ export function stepTrailStage(
       playerVy = 0;
       jumpsRemaining = 2;
       coyoteTimer = 0.1;
+    } else if (candidateY >= MAX_PLAYER_Y) {
+      playerY = MAX_PLAYER_Y;
+      if (playerVy > 0) playerVy = 0;
     } else {
       playerY = Math.max(0, candidateY);
     }
@@ -941,12 +995,20 @@ export function stepTrailStage(
       (c) =>
         c.status === 'waiting' &&
         Math.abs(c.x - playerX) <= ENCOUNTER_TRIGGER_DIST &&
-        playerY <= 72,
+        playerY <= ENCOUNTER_TRIGGER_MAX_Y,
     );
     if (hit) {
-      // Stop smoothly face-to-face with the creature and trigger zoom-in!
+      // Settle smoothly on the ground face-to-face with the creature so neither
+      // character overlaps or clips out of the zoomed encounter viewport.
       const faceRight = hit.x >= playerX;
       facing = faceRight ? 'e' : 'w';
+      if (Math.abs(hit.x - playerX) < ENCOUNTER_MIN_GAP) {
+        playerX = faceRight ? hit.x - ENCOUNTER_MIN_GAP : hit.x + ENCOUNTER_MIN_GAP;
+      }
+      playerY = 0;
+      playerVy = 0;
+      jumpsRemaining = 2;
+      squashY = 1;
       const activeHit: WorldCreature = {
         ...hit,
         status: 'active',
@@ -960,11 +1022,16 @@ export function stepTrailStage(
   }
 
   // Smooth camera tracking: look slightly ahead while roaming, center between pair when active.
+  // Clamp lag so the hero can never slip off a narrow 375px screen.
   const activeCreature = creatures.find((c) => c.status === 'active') ?? null;
   const targetCamX = activeCreature
     ? (playerX + activeCreature.x) / 2
     : playerX + (facing === 'e' ? 56 : -56);
-  const cameraX = state.cameraX + (targetCamX - state.cameraX) * Math.min(1, dt * 7);
+  const rawCameraX = state.cameraX + (targetCamX - state.cameraX) * Math.min(1, dt * 7);
+  const cameraX = Math.max(
+    playerX - MAX_CAMERA_LAG,
+    Math.min(playerX + MAX_CAMERA_LAG, rawCameraX),
+  );
 
   return {
     triggeredCreature,

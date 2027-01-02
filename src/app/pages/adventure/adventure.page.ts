@@ -31,9 +31,11 @@ import {
   createTrailStage,
   ensureWorldChunks,
   markCreatureMissed,
+  markCreatureSkipped,
   markCreatureSolved,
   refreshWaitingCreature,
   stepTrailStage,
+  triggerCelebrateHop,
   triggerJump,
 } from '../../adventure/trail-physics';
 import { AdventureSatchel } from '../../components/adventure-satchel/adventure-satchel';
@@ -351,6 +353,13 @@ export class AdventurePage {
       }
       return;
     }
+    if (this.mood() === 'puzzle') {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        this.skipEncounter();
+      }
+      return;
+    }
     if (this.zoomed()) return;
 
     if (event.key === 'ArrowLeft' || event.key === 'a' || event.key === 'A') {
@@ -488,7 +497,7 @@ export class AdventurePage {
         this.confettiTrigger.update((n) => n + 1);
       }
       if (!this.prefersReducedMotion()) {
-        this.stage.update((s) => triggerJump(s));
+        this.stage.update((s) => triggerCelebrateHop(s));
       }
       this.audio.play(
         (progressOutcome?.newPrizes.length ?? 0) > 0 ? 'prize' : 'correct',
@@ -522,6 +531,29 @@ export class AdventurePage {
     this.givenAnswer.set(wrongs[wrongs.length - 1] ?? null);
     this.showingRequestedHint.set(true);
     this.mood.set('frowning');
+    this.audio.play('tap');
+    this.ensureLoop();
+  }
+
+  /**
+   * Lets the player gently skip a creature's question without penalty:
+   * the creature waves goodbye (`👋`) and stays strolling on the trail so you
+   * can walk right past it toward the next friend ahead!
+   */
+  skipEncounter(): void {
+    if (this.mood() !== 'puzzle') return;
+    this.stopSpeech();
+    const creature = this.activeCreature();
+    if (creature) {
+      this.stage.update((s) =>
+        ensureWorldChunks(markCreatureSkipped(s, creature.uid), (exclude) =>
+          this.adventure.nextEncounter(exclude),
+        ),
+      );
+    }
+    this.activeCreature.set(null);
+    this.resetPuzzleTracking();
+    this.mood.set('exploring');
     this.audio.play('tap');
     this.ensureLoop();
   }

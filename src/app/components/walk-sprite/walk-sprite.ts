@@ -46,7 +46,6 @@ import { Direction } from '../../explore/explorer';
       .walker {
         background-repeat: no-repeat;
         image-rendering: -webkit-optimize-contrast;
-        will-change: background-position;
       }
     `,
   ],
