@@ -166,7 +166,7 @@ export type StageMood = 'exploring' | 'puzzle' | 'celebrating' | 'frowning';
             [class.creature--active]="c.status === 'active'"
             [class.creature--walking]="c.walkDir !== 0 && c.status !== 'active'"
             [class.creature--happy]="
-              c.status === 'active' && mood() === 'celebrating'
+              c.status === 'active' && (mood() === 'celebrating' || givingGift())
             "
             [class.creature--frown]="
               (c.status === 'active' && mood() === 'frowning') ||
@@ -177,12 +177,12 @@ export type StageMood = 'exploring' | 'puzzle' | 'celebrating' | 'frowning';
           >
             @if (c.status === 'waiting') {
               <span class="creature__badge" aria-hidden="true">❓</span>
-            } @else if (c.status === 'active' && mood() === 'puzzle') {
-              <span class="creature__badge" aria-hidden="true">💬</span>
-            } @else if (c.status === 'active' && mood() === 'celebrating') {
+            } @else if (c.status === 'active' && (mood() === 'celebrating' || givingGift())) {
               <span class="creature__badge creature__badge--happy" aria-hidden="true">
                 {{ giftEmoji() ?? '🎉' }}
               </span>
+            } @else if (c.status === 'active' && mood() === 'puzzle') {
+              <span class="creature__badge" aria-hidden="true">💬</span>
             } @else if (
               (c.status === 'active' && mood() === 'frowning') ||
               c.status === 'missed'
@@ -231,13 +231,11 @@ export type StageMood = 'exploring' | 'puzzle' | 'celebrating' | 'frowning';
         <!-- Player character (freely walking left/right and jumping over ledges & creatures!) -->
         <div
           class="hero"
-          [class.hero--tappable]="mood() === 'puzzle'"
           [style.left]="'calc(50% + ' + heroOffset() + 'px)'"
           [style.bottom.px]="heroBottom()"
           [style.transform]="
             'translateX(-50%) scale(' + playerScaleX() + ', ' + heroScaleY() + ')'
           "
-          (click)="onHeroClick($event)"
         >
           <app-walk-sprite
             [character]="character()"
@@ -246,6 +244,18 @@ export type StageMood = 'exploring' | 'puzzle' | 'celebrating' | 'frowning';
             [size]="82"
           />
         </div>
+
+        <!-- Gift flying in an arc from the creature over to the hero on a right answer! -->
+        @if (giftArc(); as gift) {
+          <span
+            class="gift-toss"
+            aria-hidden="true"
+            [style.--from-x.px]="gift.fromX"
+            [style.--mid-x.px]="gift.midX"
+            [style.--to-x.px]="gift.toX"
+            >{{ gift.emoji }}</span
+          >
+        }
       </div>
     </section>
   `,
@@ -617,13 +627,40 @@ export type StageMood = 'exploring' | 'puzzle' | 'celebrating' | 'frowning';
       background: #ffeef0;
     }
 
+    .gift-toss {
+      position: absolute;
+      left: 50%;
+      bottom: 72px;
+      z-index: 9;
+      font-size: 1.85rem;
+      line-height: 1;
+      pointer-events: none;
+      animation: giftArc 0.72s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes giftArc {
+      0% {
+        transform: translate(var(--from-x), 0) translateX(-50%) scale(0.65);
+        opacity: 0.4;
+      }
+      55% {
+        transform: translate(var(--mid-x), -46px) translateX(-50%) scale(1.38);
+        opacity: 1;
+      }
+      100% {
+        transform: translate(var(--to-x), -22px) translateX(-50%) scale(1.12);
+        opacity: 1;
+      }
+    }
+
     @media (prefers-reduced-motion: reduce) {
       .camera,
       .trail-stage {
         transition: none;
       }
       .trail-sparkle,
-      .creature__sprite {
+      .creature__sprite,
+      .gift-toss {
         animation: none;
       }
     }
@@ -639,9 +676,25 @@ export class TrailStage {
   readonly french = input(false);
   readonly banner = input<string | null>(null);
   readonly giftEmoji = input<string | null>(null);
+  readonly givingGift = input(false);
 
   readonly jumpRequested = output<void>();
-  readonly heroTapped = output<void>();
+
+  readonly giftArc = computed(() => {
+    const emoji = this.giftEmoji();
+    if (!this.givingGift() || !emoji) return null;
+    const active = this.stage().creatures.find((c) => c.status === 'active');
+    if (!active) return null;
+    const cam = this.stage().cameraX;
+    const fromX = Math.round(active.x - cam);
+    const toX = Math.round(this.stage().playerX - cam);
+    return {
+      emoji,
+      fromX,
+      midX: Math.round((fromX + toX) / 2),
+      toX,
+    };
+  });
 
   readonly cloudOffset = computed(() => -(((this.stage().cameraX * 0.08) % 360 + 360) % 360));
   readonly farOffset = computed(() => -(((this.stage().cameraX * 0.18) % 360 + 360) % 360));
@@ -771,11 +824,5 @@ export class TrailStage {
     if (!this.zoomed()) {
       this.jumpRequested.emit();
     }
-  }
-
-  onHeroClick(event: Event): void {
-    if (this.mood() !== 'puzzle') return;
-    event.stopPropagation();
-    this.heroTapped.emit();
   }
 }

@@ -99,6 +99,23 @@ export class AdventureService {
     return treasure;
   }
 
+  /**
+   * Awards a signature treasure from `creature` into the player's satchel
+   * (used when a child finds the right answer on a retry so every solved
+   * riddle is still rewarded by the creature who asked it).
+   */
+  grantTreasure(creature: CreatureDef): CreatureTreasure {
+    const treasure = pickTreasure(creature, this.state().treasures);
+    this.state.update((s) => ({
+      ...s,
+      treasures: {
+        ...s.treasures,
+        [treasure.id]: (s.treasures[treasure.id] ?? 0) + 1,
+      },
+    }));
+    return treasure;
+  }
+
   addSteps(steps: number): void {
     if (steps <= 0) return;
     this.state.update((s) => ({ ...s, stepsWalked: s.stepsWalked + steps }));
