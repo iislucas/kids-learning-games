@@ -828,9 +828,11 @@ describe('pack options', () => {
     const pack = findPack('french')!;
     const rng = new Rng(13);
     const selection: PackSelection = { topics: ['colours'] };
-    const colours = ['rouge', 'bleu', 'vert', 'jaune', 'noir', 'violet'];
+    const coloursEn = ['red', 'blue', 'green', 'yellow', 'black', 'purple'];
+    const coloursFr = ['rouge', 'bleu', 'vert', 'jaune', 'noir', 'violet'];
     for (let i = 0; i < 100; i++) {
-      expect(colours).toContain(pack.generate(1, rng, selection).prompt);
+      expect(coloursEn).toContain(pack.generate(1, rng, selection, 'en').prompt);
+      expect(coloursFr).toContain(pack.generate(1, rng, selection, 'fr').prompt);
     }
   });
 

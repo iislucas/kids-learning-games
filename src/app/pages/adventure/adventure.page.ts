@@ -169,6 +169,7 @@ export class AdventurePage {
   private speechTimer: ReturnType<typeof setTimeout> | null = null;
   private touchMoveDir: -1 | 0 | 1 = 0;
   private readonly keysHeld = new Set<string>();
+  private lastLang = this.lang.language();
 
   constructor() {
     inject(DestroyRef).onDestroy(() => {
@@ -180,6 +181,17 @@ export class AdventurePage {
     effect(() => {
       this.profileService.activeId();
       untracked(() => this.beginFreshTrail());
+    });
+
+    // Whenever the language changes (via the bar flag or Settings), regenerate
+    // both the active puzzle creature and every waiting creature on the trail.
+    effect(() => {
+      const currentLang = this.lang.language();
+      untracked(() => {
+        if (currentLang === this.lastLang) return;
+        this.lastLang = currentLang;
+        this.regenerateCreaturesForLanguage();
+      });
     });
 
     // Speak spoken prompts (and choices) aloud when voice mode is on, and stop
@@ -206,29 +218,25 @@ export class AdventurePage {
   toggleLanguage(): void {
     this.lang.toggle();
     this.audio.play('tap');
+  }
+
+  private regenerateCreaturesForLanguage(): void {
     const active = this.activeCreature();
-    if (this.mood() === 'puzzle' && active) {
-      const updated = this.adventure.regenerateEncounter(active.encounter);
-      this.stage.update((s) => ({
-        ...s,
-        creatures: s.creatures.map((c) =>
-          c.uid === active.uid ? { ...c, encounter: updated } : c,
-        ),
-      }));
-      this.activeCreature.set(
-        this.stage().creatures.find((c) => c.uid === active.uid) ?? null,
-      );
-      this.resetPuzzleTracking();
-      return;
-    }
+    const activeInPuzzle = this.mood() === 'puzzle' && active ? active.uid : null;
     this.stage.update((s) => ({
       ...s,
       creatures: s.creatures.map((c) =>
-        c.status === 'waiting'
+        c.uid === activeInPuzzle || c.status === 'waiting'
           ? { ...c, encounter: this.adventure.regenerateEncounter(c.encounter) }
           : c,
       ),
     }));
+    if (activeInPuzzle) {
+      this.activeCreature.set(
+        this.stage().creatures.find((c) => c.uid === activeInPuzzle) ?? null,
+      );
+      this.resetPuzzleTracking();
+    }
   }
 
   private prefersReducedMotion(): boolean {
@@ -250,6 +258,7 @@ export class AdventurePage {
     this.activeCreature.set(null);
     this.resetPuzzleTracking();
     this.mood.set('exploring');
+    this.lastLang = this.lang.language();
 
     this.stage.set(createTrailStage((exclude) => this.adventure.nextEncounter(exclude)));
     this.ensureLoop();

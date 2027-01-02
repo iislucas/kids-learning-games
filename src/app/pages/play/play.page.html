@@ -28,7 +28,7 @@
           <strong>{{ pack.emoji }} {{ pack.title }}</strong>
           <span class="hint">
             @if (pack.levels.length > 1) {
-              Level {{ level() }} · {{ levelName() }}
+              {{ isFrench() ? 'Niveau' : 'Level' }} {{ level() }} · {{ levelName() }}
             } @else {
               {{ levelName() }}
             }
@@ -50,7 +50,9 @@
         class="playbar__cog"
         type="button"
         (click)="openSetup()"
-        aria-label="Choose what to practise"
+        [attr.aria-label]="
+          isFrench() ? 'Choisir quoi pratiquer' : 'Choose what to practise'
+        "
       >
         ⚙️
       </button>
@@ -69,20 +71,23 @@
     @if (nothingPlayable()) {
       <section class="finish card" data-prize-avoid>
         <app-sprite-character [character]="character()" animation="idle" [size]="160" />
-        <h1>Nothing switched on</h1>
+        <h1>{{ isFrench() ? 'Rien n’est activé' : 'Nothing switched on' }}</h1>
         <p>
-          Everything in this game has been turned off. Choose something to
-          practise and we can start.
+          {{
+            isFrench()
+              ? 'Tout dans ce jeu a été désactivé. Choisis quelque chose à pratiquer pour commencer.'
+              : 'Everything in this game has been turned off. Choose something to practise and we can start.'
+          }}
         </p>
         <div class="finish__actions">
           <button class="btn btn--block" type="button" (click)="openSetup()">
-            Choose what to practise ⚙️
+            {{ isFrench() ? 'Choisir quoi pratiquer ⚙️' : 'Choose what to practise ⚙️' }}
           </button>
           <a
             class="btn btn--ghost btn--block"
             [href]="homeHref()"
             (click)="go($event, homeHref())"
-            >Choose another game</a
+            >{{ isFrench() ? 'Choisir un autre jeu' : 'Choose another game' }}</a
           >
         </div>
       </section>
@@ -94,27 +99,53 @@
             animation="celebrate"
             [size]="180"
           />
-          <h1>Round finished!</h1>
+          <h1>{{ isFrench() ? 'Manche terminée\u00a0!' : 'Round finished!' }}</h1>
           <p class="finish__score">
-            You got <strong>{{ snap.correctCount }}</strong> out of
-            <strong>{{ snap.totalQuestions }}</strong>
+            @if (isFrench()) {
+              Tu as eu <strong>{{ snap.correctCount }}</strong> sur
+              <strong>{{ snap.totalQuestions }}</strong>
+            } @else {
+              You got <strong>{{ snap.correctCount }}</strong> out of
+              <strong>{{ snap.totalQuestions }}</strong>
+            }
           </p>
 
           @if (challenge(); as challenge) {
             @if (snap.correctCount === snap.totalQuestions) {
-              <p class="finish__note">Every single one — you know them all! 🌟</p>
+              <p class="finish__note">
+                {{
+                  isFrench()
+                    ? 'Tout juste — tu les connais tous\u00a0! 🌟'
+                    : 'Every single one — you know them all! 🌟'
+                }}
+              </p>
             } @else {
               <p class="finish__note">
-                Nearly! Get all {{ snap.totalQuestions }} right in one go for the
-                gold star. 💪
+                @if (isFrench()) {
+                  Presque\u00a0! Réussis les {{ snap.totalQuestions }} d’affilée pour
+                  l’étoile d’or. 💪
+                } @else {
+                  Nearly! Get all {{ snap.totalQuestions }} right in one go for the
+                  gold star. 💪
+                }
               </p>
             }
           } @else if (snap.correctCount === snap.totalQuestions) {
-            <p class="finish__note">Perfect score! Amazing! 🌟</p>
+            <p class="finish__note">
+              {{ isFrench() ? 'Score parfait\u00a0! Incroyable\u00a0! 🌟' : 'Perfect score! Amazing! 🌟' }}
+            </p>
           } @else if (snap.correctCount >= 7) {
-            <p class="finish__note">Brilliant work! 🎉</p>
+            <p class="finish__note">
+              {{ isFrench() ? 'Super travail\u00a0! 🎉' : 'Brilliant work! 🎉' }}
+            </p>
           } @else {
-            <p class="finish__note">Good try — let's do another! 💪</p>
+            <p class="finish__note">
+              {{
+                isFrench()
+                  ? 'Bien essayé — on en refait une\u00a0! 💪'
+                  : "Good try — let's do another! 💪"
+              }}
+            </p>
           }
 
           @if (badgesJustWon().length > 0) {
@@ -122,7 +153,8 @@
               @for (badge of badgesJustWon(); track badge.id) {
                 <li class="badgewon__item">
                   <span class="badgewon__emoji" aria-hidden="true">{{ badge.emoji }}</span>
-                  New badge: <strong>{{ badge.name }}</strong>
+                  {{ isFrench() ? 'Nouveau badge :' : 'New badge:' }}
+                  <strong>{{ badge.name }}</strong>
                 </li>
               }
             </ul>
@@ -132,7 +164,15 @@
 
           <div class="finish__actions">
             <button class="btn btn--block" type="button" (click)="playAgain()">
-              {{ challenge() ? 'Try it again' : 'Play again' }}
+              {{
+                challenge()
+                  ? isFrench()
+                    ? 'Réessayer'
+                    : 'Try it again'
+                  : isFrench()
+                    ? 'Rejouer'
+                    : 'Play again'
+              }}
             </button>
             @if (canLevelUp()) {
               <button
@@ -140,7 +180,11 @@
                 type="button"
                 (click)="nextLevel()"
               >
-                Try level {{ level() + 1 }} ↑
+                {{
+                  isFrench()
+                    ? 'Essayer le niveau ' + (level() + 1) + ' ↑'
+                    : 'Try level ' + (level() + 1) + ' ↑'
+                }}
               </button>
             }
             @if (challenge()) {
@@ -148,14 +192,14 @@
                 class="btn btn--ghost btn--block"
                 [href]="mapHref()"
                 (click)="go($event, mapHref())"
-                >Back to the map 🗺️</a
+                >{{ isFrench() ? 'Retour à la carte 🗺️' : 'Back to the map 🗺️' }}</a
               >
             } @else {
               <a
                 class="btn btn--ghost btn--block"
                 [href]="homeHref()"
                 (click)="go($event, homeHref())"
-                >Choose another game</a
+                >{{ isFrench() ? 'Choisir un autre jeu' : 'Choose another game' }}</a
               >
             }
           </div>
@@ -169,9 +213,11 @@
             ></span>
           </div>
           <p class="round__count">
-            Question {{ snap.questionNumber }} of {{ snap.totalQuestions }}
+            Question {{ snap.questionNumber }} {{ isFrench() ? 'sur' : 'of' }} {{ snap.totalQuestions }}
             @if (snap.streak >= 3) {
-              <span class="round__streak">🔥 {{ snap.streak }} in a row!</span>
+              <span class="round__streak">
+                🔥 {{ snap.streak }} {{ isFrench() ? 'de suite\u00a0!' : 'in a row!' }}
+              </span>
             }
           </p>
         </div>
@@ -202,9 +248,9 @@
               [class.stage__mode--find]="!revealOnWrong()"
             >
               @if (revealOnWrong()) {
-                <span aria-hidden="true">💡</span> Hints
+                <span aria-hidden="true">💡</span> {{ isFrench() ? 'Indices' : 'Hints' }}
               } @else {
-                <span aria-hidden="true">🔍</span> Find it
+                <span aria-hidden="true">🔍</span> {{ isFrench() ? 'Trouver' : 'Find it' }}
               }
             </span>
           </button>
@@ -298,7 +344,8 @@
               @for (prize of newPrizes(); track prize.id) {
                 <span class="prizewon__item">
                   <span class="prizewon__emoji" aria-hidden="true">{{ prize.emoji }}</span>
-                  New prize: <strong>{{ prize.name }}</strong>
+                  {{ isFrench() ? 'Nouveau prix :' : 'New prize:' }}
+                  <strong>{{ prize.name }}</strong>
                 </span>
               }
             </div>
