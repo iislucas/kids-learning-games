@@ -12,6 +12,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { LanguageService } from '../../core/language.service';
 import {
   ClockTime,
   angleFromPoint,
@@ -73,19 +74,28 @@ function pickHandForPoint(nx: number, ny: number, time: ClockTime): ClockHand {
             class="stepbtn stepbtn--hour"
             [disabled]="revealed()"
             (click)="nudgeHour(1)"
-            aria-label="Move hour hand forward 1 hour"
+            [attr.aria-label]="
+              isFrench()
+                ? 'Avancer l’aiguille des heures de 1 heure'
+                : 'Move hour hand forward 1 hour'
+            "
           >
             +
           </button>
           <span class="stepper__label">
-            <span class="dot dot--hour" aria-hidden="true"></span>Hour
+            <span class="dot dot--hour" aria-hidden="true"></span
+            >{{ isFrench() ? 'Heure' : 'Hour' }}
           </span>
           <button
             type="button"
             class="stepbtn stepbtn--hour"
             [disabled]="revealed()"
             (click)="nudgeHour(-1)"
-            aria-label="Move hour hand back 1 hour"
+            [attr.aria-label]="
+              isFrench()
+                ? 'Reculer l’aiguille des heures de 1 heure'
+                : 'Move hour hand back 1 hour'
+            "
           >
             −
           </button>
@@ -106,7 +116,11 @@ function pickHandForPoint(nx: number, ny: number, time: ClockTime): ClockHand {
             [interactive]="!revealed()"
             [activeHand]="dragging()"
             [state]="faceState()"
-            ariaLabel="Interactive clock face. Drag the red hour hand or blue minute hand."
+            [ariaLabel]="
+              isFrench()
+                ? 'Horloge interactive. Fais glisser l’aiguille rouge des heures ou bleue des minutes.'
+                : 'Interactive clock face. Drag the red hour hand or blue minute hand.'
+            "
           />
         </div>
 
@@ -116,7 +130,11 @@ function pickHandForPoint(nx: number, ny: number, time: ClockTime): ClockHand {
             class="stepbtn stepbtn--minute"
             [disabled]="revealed()"
             (click)="nudgeMinute(1)"
-            [attr.aria-label]="'Move minute hand forward ' + question().minuteStep + ' minutes'"
+            [attr.aria-label]="
+              isFrench()
+                ? 'Avancer l’aiguille des minutes de ' + question().minuteStep + ' minutes'
+                : 'Move minute hand forward ' + question().minuteStep + ' minutes'
+            "
           >
             +
           </button>
@@ -128,7 +146,11 @@ function pickHandForPoint(nx: number, ny: number, time: ClockTime): ClockHand {
             class="stepbtn stepbtn--minute"
             [disabled]="revealed()"
             (click)="nudgeMinute(-1)"
-            [attr.aria-label]="'Move minute hand back ' + question().minuteStep + ' minutes'"
+            [attr.aria-label]="
+              isFrench()
+                ? 'Reculer l’aiguille des minutes de ' + question().minuteStep + ' minutes'
+                : 'Move minute hand back ' + question().minuteStep + ' minutes'
+            "
           >
             −
           </button>
@@ -145,13 +167,13 @@ function pickHandForPoint(nx: number, ny: number, time: ClockTime): ClockHand {
         (click)="submit()"
       >
         @if (faceState() === 'right') {
-          Spot on! ✓
+          {{ isFrench() ? 'Bravo\u00a0! ✓' : 'Spot on! ✓' }}
         } @else if (faceState() === 'wrong') {
-          Not quite
+          {{ isFrench() ? 'Pas tout à fait' : 'Not quite' }}
         } @else if (justMissed()) {
-          Ooh, not quite!
+          {{ isFrench() ? 'Oups, pas tout à fait\u00a0!' : 'Ooh, not quite!' }}
         } @else {
-          Check! ✓
+          {{ isFrench() ? 'Vérifier\u00a0! ✓' : 'Check! ✓' }}
         }
       </button>
     </div>
@@ -295,6 +317,8 @@ function pickHandForPoint(nx: number, ny: number, time: ClockTime): ClockHand {
   `,
 })
 export class ClockAnswerInput {
+  readonly isFrench = inject(LanguageService).isFrench;
+
   readonly question = input.required<ClockQuestion>();
   /** The answer being revealed, or null while she is still setting the hands. */
   readonly answer = input<ClockAnswer | null>(null);

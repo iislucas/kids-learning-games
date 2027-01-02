@@ -128,15 +128,25 @@
   @if (!hasAnyPlayableSubject()) {
     <section class="deck">
       <div class="card deck-card">
-        <h2>All subjects are switched off</h2>
+        <h2>
+          {{
+            isFrench()
+              ? 'Tous les sujets sont désactivés'
+              : 'All subjects are switched off'
+          }}
+        </h2>
         <p class="hint">
-          Open the Games list to switch a topic back on, then come back to the trail!
+          {{
+            isFrench()
+              ? 'Ouvre la liste des jeux pour réactiver un sujet, puis reviens sur le sentier !'
+              : 'Open the Games list to switch a topic back on, then come back to the trail!'
+          }}
         </p>
         <a
           class="btn btn--block"
           [href]="homeHref()"
           (click)="go($event, homeHref())"
-          >Open games list 🎮</a
+          >{{ isFrench() ? 'Ouvrir les jeux 🎮' : 'Open games list 🎮' }}</a
         >
       </div>
     </section>
@@ -325,8 +335,9 @@
             }
             @for (prize of wonPrizes(); track prize.id) {
               <p class="prize-note">
-                <span aria-hidden="true">{{ prize.emoji }}</span> New prize
-                unlocked: <strong>{{ prize.name }}</strong>!
+                <span aria-hidden="true">{{ prize.emoji }}</span>
+                {{ isFrench() ? 'Nouveau prix débloqué :' : 'New prize unlocked:' }}
+                <strong>{{ prize.name }}</strong>!
               </p>
             }
             <button

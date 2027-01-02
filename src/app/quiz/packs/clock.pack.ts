@@ -289,13 +289,13 @@ const CLOCK_CHALLENGES: Challenge[] = [
     emoji: '🕐',
     requires: { optionId: ACTIVITIES_OPTION.id, value: 'read' },
     items: [1, 2, 3, 4, 6, 8, 9, 12],
-    ask: (rng, hours) =>
+    ask: (rng, hours, lang = 'en') =>
       readClockQuestion(
         rng,
         { hours, minutes: 0 },
         1,
         hours % 2 === 0 ? 'words' : 'digital',
-        'en',
+        lang,
       ),
   }),
   completeSet({
@@ -305,13 +305,13 @@ const CLOCK_CHALLENGES: Challenge[] = [
     emoji: '🕧',
     requires: { optionId: ACTIVITIES_OPTION.id, value: 'set' },
     items: [1, 2, 3, 5, 7, 9, 10, 12],
-    ask: (rng, hours) =>
+    ask: (rng, hours, lang = 'en') =>
       setClockQuestion(
         rng,
         { hours, minutes: 30 },
         15,
         hours % 2 === 0 ? 'digital' : 'words',
-        'en',
+        lang,
       ),
   }),
   completeSet({
@@ -330,13 +330,13 @@ const CLOCK_CHALLENGES: Challenge[] = [
       { hours: 8, minutes: 45 },
       { hours: 11, minutes: 45 },
     ],
-    ask: (rng, time) =>
+    ask: (rng, time, lang = 'en') =>
       readClockQuestion(
         rng,
         time,
         2,
         time.hours % 2 === 0 ? 'words' : 'digital',
-        'en',
+        lang,
       ),
   }),
   completeSet({
@@ -355,13 +355,13 @@ const CLOCK_CHALLENGES: Challenge[] = [
       { hours: 6, minutes: 45 },
       { hours: 12, minutes: 45 },
     ],
-    ask: (rng, time) =>
+    ask: (rng, time, lang = 'en') =>
       setClockQuestion(
         rng,
         time,
         15,
         time.minutes === 15 || time.minutes === 45 ? 'words' : 'digital',
-        'en',
+        lang,
       ),
   }),
   completeSet({
@@ -400,10 +400,10 @@ const CLOCK_CHALLENGES: Challenge[] = [
       { time: { hours: 8, minutes: 50 }, mode: 'read', format: 'digital' },
       { time: { hours: 10, minutes: 55 }, mode: 'set', format: 'words' },
     ] satisfies MixedChallengeItem[],
-    ask: (rng, item) =>
+    ask: (rng, item, lang = 'en') =>
       item.mode === 'read'
-        ? readClockQuestion(rng, item.time, 3, item.format, 'en')
-        : setClockQuestion(rng, item.time, 5, item.format, 'en'),
+        ? readClockQuestion(rng, item.time, 3, item.format, lang)
+        : setClockQuestion(rng, item.time, 5, item.format, lang),
   }),
 ];
 
@@ -446,11 +446,7 @@ export const clockPack: QuestionPack = {
     const format: ClockFormat =
       formats.length > 0 ? rng.pick(formats) : 'words';
     const language: ClockLanguage =
-      lang && languages.includes(lang)
-        ? lang
-        : languages.length > 0
-          ? rng.pick(languages)
-          : 'en';
+      lang ?? (languages.length > 0 ? rng.pick(languages) : 'en');
 
     const time = pickTimeForLevel(level, rng);
     const minuteStep = DIAL_STEP_BY_LEVEL[level] ?? 15;

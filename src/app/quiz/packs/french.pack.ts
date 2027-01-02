@@ -58,9 +58,14 @@ const WORDS: FrenchWord[] = [
   { fr: 'maison', en: 'house', emoji: '🏠', gender: 'la', topic: 'family' },
 ];
 
-const NUMBERS = [
+const FR_NUMBERS = [
   'zéro', 'un', 'deux', 'trois', 'quatre', 'cinq',
   'six', 'sept', 'huit', 'neuf', 'dix',
+];
+
+const EN_NUMBERS = [
+  'zero', 'one', 'two', 'three', 'four', 'five',
+  'six', 'seven', 'eight', 'nine', 'ten',
 ];
 
 const TOPICS_OPTION: PackOption = {
@@ -79,8 +84,9 @@ const TOPICS_OPTION: PackOption = {
 };
 
 /**
- * One challenge per topic — every word in it, French to English — plus the
- * numbers, which are a closed set of eleven and belong to no topic.
+ * One challenge per topic — every word in it, translating from the active app
+ * language (source) into the other language (target) — plus the numbers, which
+ * are a closed set of eleven and belong to no topic.
  */
 const FRENCH_CHALLENGES: Challenge[] = [
   ...TOPICS_OPTION.choices.map((choice) => {
@@ -94,7 +100,8 @@ const FRENCH_CHALLENGES: Challenge[] = [
       items: words,
       // Distractors come from the same topic, exactly as in a normal round, so
       // the emoji cannot give the answer away.
-      ask: (rng, word, lang) => frenchToEnglishFor(rng, word, words, lang),
+      ask: (rng, word, lang = 'en') =>
+        sourceToTargetFor(rng, word, words, lang),
     });
   }),
   completeSet({
@@ -102,7 +109,7 @@ const FRENCH_CHALLENGES: Challenge[] = [
     name: 'Zéro to dix',
     short: '🔢',
     emoji: '🔢',
-    items: NUMBERS.map((_, value) => value),
+    items: FR_NUMBERS.map((_, value) => value),
     ask: (rng, value, lang) => numberFor(rng, value, lang),
   }),
 ];
@@ -114,8 +121,8 @@ export const frenchPack: QuestionPack = {
   colour: '#7a5cf0',
   description: 'French words, numbers and le or la.',
   levels: [
-    { number: 1, name: 'What does it mean?' },
-    { number: 2, name: 'Say it in French' },
+    { number: 1, name: 'Translate words' },
+    { number: 2, name: 'What does it mean?' },
     { number: 3, name: 'Numbers' },
     { number: 4, name: 'Le or la?' },
   ],
@@ -131,9 +138,11 @@ export const frenchPack: QuestionPack = {
     const topics = selected(selection, TOPICS_OPTION);
     switch (level) {
       case 1:
-        return frenchToEnglish(rng, topics, lang);
+        // Active language is the source language (EN -> FR when EN, FR -> EN when FR).
+        return sourceToTarget(rng, topics, lang);
       case 2:
-        return englishToFrench(rng, topics, lang);
+        // Reverse direction: recognise a word from the other language back into the active language.
+        return targetToSource(rng, topics, lang);
       case 3:
         return numbers(rng, lang);
       default:
@@ -162,13 +171,39 @@ function wordsInTopics(topics: string[], needed = 1): FrenchWord[] {
   return matching.length >= needed ? matching : WORDS;
 }
 
-function frenchToEnglish(
+/** Translates from the active app language (source) into the other language (target). */
+function sourceToTarget(
   rng: Rng,
   topics: string[],
   lang: AppLanguage = 'en',
 ): Question {
   const pool = wordsInTopics(topics);
-  return frenchToEnglishFor(rng, rng.pick(pool), pool, lang);
+  return sourceToTargetFor(rng, rng.pick(pool), pool, lang);
+}
+
+/** Translates from the other language (target) back into the active app language (source). */
+function targetToSource(
+  rng: Rng,
+  topics: string[],
+  lang: AppLanguage = 'en',
+): Question {
+  const pool = wordsInTopics(topics);
+  const word = rng.pick(pool);
+  return lang === 'fr'
+    ? englishToFrenchFor(rng, word, pool, lang, false)
+    : frenchToEnglishFor(rng, word, pool, lang, false);
+}
+
+/** One specific word translated from the active app language (source) into the other language. */
+function sourceToTargetFor(
+  rng: Rng,
+  word: FrenchWord,
+  pool: FrenchWord[],
+  lang: AppLanguage = 'en',
+): Question {
+  return lang === 'fr'
+    ? frenchToEnglishFor(rng, word, pool, lang, true)
+    : englishToFrenchFor(rng, word, pool, lang, true);
 }
 
 /** One specific word, French to English. Shared with the challenge decks. */
@@ -177,6 +212,7 @@ function frenchToEnglishFor(
   word: FrenchWord,
   pool: FrenchWord[],
   lang: AppLanguage = 'en',
+  showWordEmoji = false,
 ): Question {
   // Distractors from the same topic, so the picture cannot give it away —
   // falling back to the whole pool when that topic is too small.
@@ -189,7 +225,7 @@ function frenchToEnglishFor(
   return makeChoice(rng, {
     instruction,
     prompt: word.fr,
-    emoji: '🇫🇷',
+    emoji: showWordEmoji ? word.emoji : '🇫🇷',
     speech: {
       utterances: [
         { text: instruction, lang: bcp47For(lang) },
@@ -206,23 +242,24 @@ function frenchToEnglishFor(
   });
 }
 
-function englishToFrench(
+/** One specific word, English to French. Shared with the challenge decks. */
+function englishToFrenchFor(
   rng: Rng,
-  topics: string[],
+  word: FrenchWord,
+  pool: FrenchWord[],
   lang: AppLanguage = 'en',
+  showWordEmoji = true,
 ): Question {
-  const pool = wordsInTopics(topics);
-  const word = rng.pick(pool);
   const sameTopic = pool.filter((w) => w.topic === word.topic && w.fr !== word.fr);
   const distractors = sameTopic.length >= 3 ? sameTopic : pool.filter((w) => w.fr !== word.fr);
   const isFr = lang === 'fr';
   const instruction = isFr
-    ? 'Comment dit-on en français\u00a0?'
+    ? 'Que veut dire ce mot\u00a0?'
     : 'How do you say this in French?';
   return makeChoice(rng, {
     instruction,
     prompt: word.en,
-    emoji: word.emoji,
+    emoji: showWordEmoji ? word.emoji : '🇬🇧',
     speech: {
       utterances: [
         { text: instruction, lang: bcp47For(lang) },
@@ -235,32 +272,34 @@ function englishToFrench(
     },
     correct: word.fr,
     distractors: rng.sample(distractors, 3).map((w) => w.fr),
-    explanation: `${word.en} = ${word.fr}`,
+    explanation: `${word.en} = ${word.fr} ${word.emoji}`,
   });
 }
 
 function numbers(rng: Rng, lang: AppLanguage = 'en'): Question {
-  return numberFor(rng, rng.int(0, NUMBERS.length - 1), lang);
+  return numberFor(rng, rng.int(0, FR_NUMBERS.length - 1), lang);
 }
 
-/** "Which number is this?" for one specific number. */
+/** "Which number is this?" — asks numbers in the other language (FR when EN, EN when FR). */
 function numberFor(
   rng: Rng,
   value: number,
   lang: AppLanguage = 'en',
 ): Question {
   const isFr = lang === 'fr';
+  const numberWord = isFr ? EN_NUMBERS[value] : FR_NUMBERS[value];
+  const targetBcp47 = isFr ? 'en-GB' : 'fr-FR';
   const instruction = isFr
-    ? 'Quel est ce nombre\u00a0?'
+    ? 'Quel est ce nombre en anglais\u00a0?'
     : 'Which number is this?';
   return makeChoice(rng, {
     instruction,
-    prompt: NUMBERS[value],
+    prompt: numberWord,
     emoji: '🔢',
     speech: {
       utterances: [
         { text: instruction, lang: bcp47For(lang) },
-        { text: NUMBERS[value], lang: 'fr-FR' },
+        { text: numberWord, lang: targetBcp47 },
       ],
       lang: bcp47For(lang),
       label: isFr ? 'Écouter' : 'Hear it',
@@ -268,11 +307,11 @@ function numberFor(
     correct: String(value),
     distractors: rng
       .sample(
-        NUMBERS.map((_, i) => i).filter((i) => i !== value),
+        FR_NUMBERS.map((_, i) => i).filter((i) => i !== value),
         3,
       )
       .map(String),
-    explanation: `${NUMBERS[value]} = ${value}`,
+    explanation: `${numberWord} = ${value}`,
   });
 }
 

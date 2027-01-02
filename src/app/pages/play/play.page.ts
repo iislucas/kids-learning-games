@@ -144,9 +144,10 @@ export class PlayPage {
     if (!challenge) return '';
     const record = this.mastery.recordFor(challenge.id);
     if (badgesFor(record).includes('mastered')) return '';
-    return record.currentPerfectStreak === 1
-      ? 'Do that once more and the crown is yours! 👑'
-      : '';
+    if (record.currentPerfectStreak !== 1) return '';
+    return this.isFrench()
+      ? 'Encore une fois et la couronne est à toi\u00a0! 👑'
+      : 'Do that once more and the crown is yours! 👑';
   });
 
   /** The level asked for in the URL, clamped to the pack's range. */
